@@ -1,0 +1,17 @@
+# Render Blueprint: one web service that serves the API and the interface.
+services:
+  - type: web
+    name: campusly
+    runtime: docker
+    plan: free
+    region: virginia # same region as the database, so the internal URL works
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL # paste INTERNAL_DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: SCHOOL_API_KEY
+        sync: false
+      - key: BACKUP_KEY
+        generateValue: true

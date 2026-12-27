@@ -1,0 +1,69 @@
+import { motion } from "framer-motion";
+import { ArrowLeft, Loader2 } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { api } from "@/api";
+import campus from "@/assets/photos/campus.jpg";
+import { PasswordInput, SmartForm, type FormField, type Step } from "@/app/form";
+import { Logo } from "@/app/kit";
+import { ThemeButton } from "@/app/ThemeButton";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+function Frame({ heading, about, error, children, foot }: { heading: string; about?: string; error?: string; children: ReactNode; foot: ReactNode }) {
+  return (
+    <main className="grid min-h-dvh bg-card lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+      <div className="flex flex-col px-5 py-6 sm:px-10">
+        <div className="flex items-center justify-between"><Link to="/" aria-label="EduSphere home"><Logo /></Link><ThemeButton /></div>
+        <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="m-auto w-full max-w-sm py-10">
+          <h1 className="text-2xl font-semibold">{heading}</h1>{about && <p className="mt-1.5 text-muted-foreground">{about}</p>}
+          {error && <p role="alert" className="mt-4 rounded-lg border border-red-600/25 bg-red-600/8 px-4 py-3 text-sm font-medium text-bad">{error}</p>}
+          <div className="mt-6">{children}</div><nav className="mt-6 flex justify-between text-sm font-medium [&_a]:text-link [&_a]:hover:underline">{foot}</nav>
+        </motion.section>
+        <p className="text-center text-sm text-muted-foreground">No account yet? <Link to="/demo" className="font-medium text-link hover:underline">Explore the demo school</Link></p>
+      </div>
+      <div className="relative hidden overflow-hidden bg-[#0c1b36] lg:block"><img src={campus} alt="A brick school building behind a wide green lawn" className="absolute inset-0 size-full object-cover" />
+        <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-[#0c1b36] to-transparent p-10 pt-40 text-white"><p className="max-w-md text-2xl font-semibold text-balance">Attendance, results and fees, ready when the school day starts.</p></div></div>
+    </main>
+  );
+}
+const Back = <Link to="/login" className="inline-flex items-center gap-1"><ArrowLeft className="size-4" />Back to sign in</Link>;
+
+export function SignIn({ onDone }: { onDone: () => void }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const signIn = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.currentTarget));
+    setBusy(true); setError("");
+    try { await api.post("/auth/login", data); onDone(); } catch (x) { setError((x as Error).message); setBusy(false); }
+  };
+  return (
+    <Frame heading="Sign in" about="Use the account your school gave you." error={error} foot={<><Link to="/forgot">Forgot password?</Link><Link to="/register">Register</Link></>}>
+      <form className="grid gap-4" onSubmit={signIn}>
+        <div className="grid gap-1.5"><Label htmlFor="username">Username</Label><Input id="username" name="username" className="h-11" autoComplete="username" required autoFocus /></div>
+        <div className="grid gap-1.5"><Label htmlFor="password">Password</Label><PasswordInput id="password" name="password" className="h-11" autoComplete="current-password" required /></div>
+        <Button size="lg" className="bg-primary mt-1 h-11" disabled={busy}>{busy && <Loader2 className="animate-spin" />}{busy ? "Signing in" : "Sign in"}</Button>
+      </form></Frame>
+  );
+}
+
+function OneForm({ heading, about, fields, steps, submit, send }: { heading: string; about?: string; fields?: FormField[]; steps?: Step[]; submit: string; send: (v: any) => Promise<{ message: string }> }) {
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  return <Frame heading={heading} about={done ? undefined : about} error={error} foot={Back}>
+    {done ? <p className="rounded-lg bg-emerald-600/12 px-4 py-3 text-good">{done}</p> : <SmartForm fields={fields} steps={steps} submit={submit} onSubmit={async (v) => { setError(""); try { setDone((await send(v)).message); } catch (e) { setError((e as Error).message); } }} />}</Frame>;
+}
+const password: FormField = { name: "password", label: "New password", type: "password", required: true, min: 10, help: "At least 10 characters" };
+
+export const Forgot = () => <OneForm heading="Reset your password" about="We'll email you a link that works once." submit="Send reset link" send={(v) => api.post("/auth/forgot", v)} fields={[{ name: "login", label: "Username or email", type: "string", required: true }]} />;
+export function Reset() {
+  const [token] = useState(() => location.hash.slice(1));
+  const go = useNavigate();
+  return <OneForm heading="Choose a new password" submit="Change password" fields={[password]} send={async (v) => { const r = await api.post("/auth/reset", { ...v, token }); go("/reset", { replace: true }); return r; }} />;
+}
+export const Register = () => <OneForm heading="Register" about="The school checks each request before activating the account." submit="Send request" send={(v) => api.post("/auth/register", v)} steps={[
+  { name: "School", fields: [{ name: "school_code", label: "School code", type: "string", required: true, help: "Ask the school office if you don't know it" }, { name: "role", label: "I am a", type: "choice", choices: ["parent", "student", "teacher"], required: true }] },
+  { name: "You", fields: [{ name: "full_name", label: "Full name", type: "string", required: true, min: 2 }, { name: "email", label: "Email", type: "email" }, { name: "phone", label: "Phone", type: "tel" }] },
+  { name: "Account", fields: [{ name: "username", label: "Choose a username", type: "string", required: true, min: 3, help: "Letters, numbers, dots, dashes and @" }, { ...password, label: "Choose a password" }] }]} />;
