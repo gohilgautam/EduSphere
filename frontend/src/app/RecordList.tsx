@@ -138,7 +138,7 @@ export function RecordList({ module, list }: { module: Module; list: List }) {
   const canAdd = write("c", "create") && !needsSchool;
   const adding = form === "new" || (canAdd && url.get("new") === "1" && form === null);
   const closeForm = () => { setForm(null); if (url.has("new")) { url.delete("new"); setUrl(url, { replace: true }); } };
-  const editable = useEditable(list);
+  const editable = useEditable(list, form && form !== "new" ? form : undefined);
   const byName = (f: Field) => (f.name === NAMES[list.key] ? 0 : 1);
   const view = (r: Row) => (list.key === "students" || list.key === "staff" ? go(`/people/${list.key}/${r.id}`) : setOpen(r));
   const possible = [...[...list.fields].sort((a, b) => byName(a) - byName(b)).filter((f) => f.type !== "text" && f.type !== "json").slice(0, 7).map((f) => ({ ...f, label: labelOf(f) })), ...(list.key === "audit_logs" ? [WHEN] : [])];

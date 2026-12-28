@@ -241,9 +241,11 @@ export function SmartForm({ fields, steps, initial, submit, onSubmit }: {
 }
 
 /** The fields this person can fill in for a list. Optional links they can't search are left out. */
-export function useEditable(list: List): FormField[] {
+/** The fields a form may change. "Super admin" can't be given to an account; `row` keeps it for someone who already has it. */
+export function useEditable(list: List, row?: Row): FormField[] {
   const { modules } = useMeta();
   const reachable = new Set(modules.flatMap((m) => m.lists.map((l) => l.key)));
-  return list.fields.filter((f) => !f.readonly && !(f.type === "ref" && !f.required && !reachable.has(f.ref!))).map((f) => ({ ...f, label: labelOf(f) }));
+  return list.fields.filter((f) => !f.readonly && !(f.type === "ref" && !f.required && !reachable.has(f.ref!))).map((f) => ({ ...f, label: labelOf(f),
+    choices: list.key === "users" && f.name === "role" && row?.role !== "super_admin" ? f.choices!.filter((c) => c !== "super_admin") : f.choices }));
 }
 export const singular = (s: string) => s.replace(/ies$/, "y").replace(/(ss|us|ch|sh)es$/, "$1").replace(/([^sui])s$/, "$1").toLowerCase();
