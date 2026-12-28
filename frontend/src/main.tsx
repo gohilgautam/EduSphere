@@ -9,7 +9,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { PrefsProvider, usePrefs } from "@/lib/prefs";
 import "./index.css";
 
-const client = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: (count, e) => count < 2 && (!(e instanceof ApiError) || e.status === 0 || e.status >= 500) } } });
+const client = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: false, retry: (count, e) => count < 2 && (!(e instanceof ApiError) || e.status === 0 || e.status >= 500) } } });
 const Toasts = () => <Toaster theme={usePrefs().dark ? "dark" : "light"} richColors closeButton position="bottom-right" style={{ fontFamily: "inherit" }} />;
 
 createRoot(document.getElementById("root")!).render(

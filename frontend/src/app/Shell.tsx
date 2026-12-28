@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Bell, CalendarDays, CheckCheck, ChevronDown, ChevronRight, ClipboardCheck, FlaskConical, LayoutDashboard, LogOut, Mail, Megaphone, Menu, PanelLeftClose, PanelLeftOpen, PenLine, Search, Settings, ShieldCheck, UserRound, type LucideIcon } from "lucide-react";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -164,7 +164,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <DropdownMenuItem onSelect={() => go("/profile")}><UserRound />My profile</DropdownMenuItem><DropdownMenuItem onSelect={() => go("/profile?tab=security")}><ShieldCheck />Password and devices</DropdownMenuItem><DropdownMenuItem onSelect={() => go("/profile?tab=display")}><Settings />Display settings</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem onSelect={signOut}><LogOut />{demo.role() ? "Exit demo" : "Sign out"}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
         </header>
         <main id="main" className="mx-auto w-full max-w-[1520px] flex-1 p-4 sm:p-6 print:p-0">
-          <AnimatePresence mode="wait" initial={false}><motion.div key={pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.14 }}><Suspense fallback={<Loading />}>{children}</Suspense></motion.div></AnimatePresence></main>
+          <motion.div key={pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.14 }}><Suspense fallback={<Loading />}>{children}</Suspense></motion.div></main>
       </div>
       <Finder open={finder} setOpen={setFinder} />
     </div>
