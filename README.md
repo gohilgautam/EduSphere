@@ -57,6 +57,10 @@ If you use a custom domain, set `PUBLIC_URL` to it (for example `https://school.
 Until email is set up, an administrator creates
 password links under **Users and roles**.
 
+Once email is set up, super and school administrators who have an email address also enter a 6-digit code from
+their inbox when they sign in. If email stops working and they can't get in, set `ADMIN_LOGIN_CODES=false` and
+restart the service.
+
 Bus trackers report positions like this, with `School_API_Key` as the key:
 
 ```

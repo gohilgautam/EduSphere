@@ -8,7 +8,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { labelOf, title, useMeta, useRun, useYear } from "@/lib/core";
+import { labelOf, title, useMeta, useRows, useRun, useYear } from "@/lib/core";
 import { ICONS } from "@/lib/catalog";
 import { Choice, DatePicker, Picker, singular, SmartForm, useEditable, type FormField } from "./form";
 import { Act, Avatar, Empty, Facts, Hint, Loading, Modal, Records, Value, type Column } from "./kit";
@@ -106,7 +106,7 @@ const LASTING = new Set(["students", "staff", "users", "guardians", "drivers", "
 
 /** Search, filters, sorting, pages, import and export for any list the server describes. */
 export function RecordList({ module, list }: { module: Module; list: List }) {
-  const { school, schools } = useMeta();
+  const { school, schools, user } = useMeta();
   const run = useRun();
   const [url, setUrl] = useSearchParams();
   const [search, setSearch] = useState("");
@@ -139,6 +139,15 @@ export function RecordList({ module, list }: { module: Module; list: List }) {
   const adding = form === "new" || (canAdd && url.get("new") === "1" && form === null);
   const closeForm = () => { setForm(null); if (url.has("new")) { url.delete("new"); setUrl(url, { replace: true }); } };
   const editable = useEditable(list, form && form !== "new" ? form : undefined);
+  // A super administrator picks the school a new account belongs to. For everyone else it's always their own.
+  const choosesSchool = list.key === "users" && user.role === "super_admin";
+  const schoolRows = useRows("schools", { size: 200, sort: "name" }, choosesSchool);
+  const openSchools = schoolRows.items.filter((s) => s.is_active);
+  const schoolId = (code: string) => { const s = openSchools.find((x) => x.code === code); return s ? String(s.id) : null; };
+  const accountSteps = choosesSchool && adding ? [{ name: "", fields: [
+    { name: "school_code", label: "School code", type: "choice", required: true, choices: openSchools.map((s) => s.code), names: Object.fromEntries(openSchools.map((s) => [s.code, `${s.code} (${s.name})`])), clears: ["branch_id"],
+      default: school?.code ?? (openSchools.length === 1 ? openSchools[0].code : null), help: "The account will belong to this school." } as FormField,
+    ...editable.map((f) => (f.name === "branch_id" ? { ...f, school: (v: Record<string, any>) => schoolId(v.school_code) } : f))] }] : undefined;
   const byName = (f: Field) => (f.name === NAMES[list.key] ? 0 : 1);
   const view = (r: Row) => (list.key === "students" || list.key === "staff" ? go(`/people/${list.key}/${r.id}`) : setOpen(r));
   const possible = [...[...list.fields].sort((a, b) => byName(a) - byName(b)).filter((f) => f.type !== "text" && f.type !== "json").slice(0, 7).map((f) => ({ ...f, label: labelOf(f) })), ...(list.key === "audit_logs" ? [WHEN] : [])];
@@ -226,9 +235,9 @@ export function RecordList({ module, list }: { module: Module; list: List }) {
           {write("e", "edit") && <Button onClick={() => { setForm(open); setOpen(null); }}><Pencil />Edit</Button>}
         </footer></Modal>}
       {(adding || form) && <Modal heading={adding ? `Add ${single}` : `Edit ${single}`} onClose={closeForm}>
-        <SmartForm fields={editable} initial={adding ? undefined : (form as Row)} submit={adding ? `Add ${single}` : "Save changes"} onSubmit={async (v) => {
-          if (await run(() => adding ? api.post(`/r/${list.key}`, v) : api.patch(`/r/${list.key}/${(form as Row).id}`, v), adding ? "Added" : "Saved")) closeForm();
-        }} /></Modal>}
+        {choosesSchool && adding && schoolRows.loading ? <Loading /> : <SmartForm fields={editable} steps={accountSteps} initial={adding ? undefined : (form as Row)} submit={adding ? `Add ${single}` : "Save changes"} onSubmit={async ({ school_code, ...v }) => {
+          if (await run(() => adding ? api.post(`/r/${list.key}`, v, school_code ? schoolId(school_code)! : undefined) : api.patch(`/r/${list.key}/${(form as Row).id}`, v), adding ? "Added" : "Saved")) closeForm();
+        }} />}</Modal>}
       {removing && <Modal heading={`Delete this ${single}?`} onClose={() => setRemoving(null)}>
         <p><b><Value field={possible[0]} row={removing} /></b> will be deleted. This can't be undone.</p>
         <footer className="flex justify-end gap-2"><Button variant="outline" onClick={() => setRemoving(null)}>Keep it</Button>

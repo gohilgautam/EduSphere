@@ -42,9 +42,8 @@ export const demo = {
   stop: () => sessionStorage.removeItem("demo"),
 };
 
-async function send(method: string, path: string, body?: unknown): Promise<Response> {
+async function send(method: string, path: string, body?: unknown, school = schoolChoice.get()): Promise<Response> {
   const headers: Record<string, string> = {};
-  const school = schoolChoice.get();
   if (school) headers["X-School-Id"] = school;
   if (body !== undefined && !(body instanceof FormData)) headers["Content-Type"] = "application/json";
   let r: Response;
@@ -68,14 +67,15 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
   return r;
 }
 
-async function call<T = any>(method: string, path: string, body?: unknown): Promise<T> {
-  const r = await send(method, path, body);
+async function call<T = any>(method: string, path: string, body?: unknown, school?: string): Promise<T> {
+  const r = await send(method, path, body, school);
   return r.status === 204 ? (undefined as T) : r.json();
 }
 
+/** `school` asks on behalf of one school instead of the one chosen at the top of the page. */
 export const api = {
-  get: <T = any>(path: string) => call<T>("GET", path),
-  post: <T = any>(path: string, body?: unknown) => call<T>("POST", path, body),
+  get: <T = any>(path: string, school?: string) => call<T>("GET", path, undefined, school),
+  post: <T = any>(path: string, body?: unknown, school?: string) => call<T>("POST", path, body, school),
   put: <T = any>(path: string, body: unknown) => call<T>("PUT", path, body),
   patch: <T = any>(path: string, body: unknown) => call<T>("PATCH", path, body),
   del: (path: string) => call<void>("DELETE", path),

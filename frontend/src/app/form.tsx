@@ -17,26 +17,30 @@ import { shrink } from "@/lib/picture";
 import { dayKey, labelOf, showDate, showTime, title, useMeta, useRun } from "@/lib/core";
 import { cn } from "@/lib/utils";
 
-export type FormField = Omit<Partial<Field>, "type"> & { name: string; label: string; type: Field["type"] | "password" | "email" | "tel"; min?: number };
+export type FormField = Omit<Partial<Field>, "type"> & { name: string; label: string; type: Field["type"] | "password" | "email" | "tel"; min?: number;
+  /** Readable names for the choices. */ names?: Record<string, string>;
+  /** Other fields to empty when this one changes. */ clears?: string[];
+  /** For a linked record: the school to search in, or null while none is chosen. */ school?: (values: Values) => string | null;
+};
 type Values = Record<string, any>;
 
 /** Search-as-you-type picker for a linked record. */
-export function Picker({ list, value, label, onChange, id, invalid, className }: {
-  list: string; value: number | null; label?: string; onChange: (id: number | null, label?: string) => void; id?: string; invalid?: boolean; className?: string;
+export function Picker({ list, value, label, onChange, id, invalid, className, school }: {
+  list: string; value: number | null; label?: string; onChange: (id: number | null, label?: string) => void; id?: string; invalid?: boolean; className?: string; school?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [picked, setPicked] = useState(label);
   const { data, error } = useQuery({
-    queryKey: ["options", list, text], queryFn: () => api.get<{ id: number; label: string }[]>(`/r/${list}/options${query({ q: text })}`),
+    queryKey: ["options", list, text, ...(school ? [school] : [])], queryFn: () => api.get<{ id: number; label: string }[]>(`/r/${list}/options${query({ q: text })}`, school ?? undefined),
     enabled: open, placeholderData: keepPreviousData,
   });
   return (
     <div className={cn("flex min-w-0 gap-1", className)}>
       <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setText(""); }} modal>
         <PopoverTrigger asChild>
-          <Button id={id} type="button" variant="outline" role="combobox" aria-expanded={open} aria-invalid={invalid} className="min-w-0 flex-1 justify-between font-normal">
-            <span className={cn("truncate", !value && "text-muted-foreground")}>{value ? picked ?? `#${value}` : "Search and choose"}</span><ChevronsUpDown className="opacity-50" aria-hidden /></Button>
+          <Button id={id} type="button" variant="outline" role="combobox" disabled={school === null} aria-expanded={open} aria-invalid={invalid} className="min-w-0 flex-1 justify-between font-normal">
+            <span className={cn("truncate", !value && "text-muted-foreground")}>{value ? picked ?? `#${value}` : school === null ? "Choose a school first" : "Search and choose"}</span><ChevronsUpDown className="opacity-50" aria-hidden /></Button>
         </PopoverTrigger>
         <PopoverContent className="w-[min(20rem,85vw)] p-0" align="start">
           <Command shouldFilter={false}>
@@ -133,13 +137,13 @@ const localInput = (iso: string) => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 
-function Control({ f, id, v, set, labels, invalid }: { f: FormField; id: string; v: any; set: (v: any, label?: string) => void; labels: Record<string, string>; invalid: boolean }) {
+function Control({ f, id, v, set, labels, invalid, school }: { school?: string | null; f: FormField; id: string; v: any; set: (v: any, label?: string) => void; labels: Record<string, string>; invalid: boolean }) {
   const common = { id, "aria-invalid": invalid, "aria-describedby": `${id}-note` };
   if (f.name === "logo_url") return <LogoInput id={id} value={v || null} onChange={set} />;
   switch (f.type) {
     case "text": return <Textarea {...common} rows={4} value={v ?? ""} onChange={(e) => set(e.target.value)} />;
-    case "choice": return <Choice id={id} invalid={invalid} value={v ?? ""} options={f.choices!} empty={f.required ? undefined : "None"} onChange={(x) => set(x || null)} />;
-    case "ref": return <Picker id={id} invalid={invalid} list={f.ref!} value={v ?? null} label={labels[f.name]} onChange={set} />;
+    case "choice": return <Choice id={id} invalid={invalid} value={v ?? ""} options={f.choices!} names={f.names} empty={f.required ? undefined : "None"} onChange={(x) => set(x || null)} />;
+    case "ref": return <Picker key={school} school={school} id={id} invalid={invalid} list={f.ref!} value={v ?? null} label={labels[f.name]} onChange={set} />;
     case "file": return <FileInput id={id} value={v ?? null} name={labels[f.name]} onChange={set} />;
     case "bool": return <Switch id={id} checked={!!v} onCheckedChange={set} />;
     case "int": case "decimal": return <Input {...common} type="number" inputMode="decimal" step={f.type === "int" ? 1 : 0.01} value={v ?? ""} onChange={(e) => set(e.target.value === "" ? null : Number(e.target.value))} />;
@@ -154,7 +158,7 @@ function Control({ f, id, v, set, labels, invalid }: { f: FormField; id: string;
 function reviewed(f: FormField, v: any, labels: Record<string, string>): ReactNode {
   if (v === null || v === undefined || v === "") return <span className="text-muted-foreground">Not filled in</span>;
   if (f.name === "logo_url") return <LogoImage src={v} />;
-  return f.type === "bool" ? (v ? "Yes" : "No") : f.type === "ref" || f.type === "file" ? labels[f.name] ?? "Chosen" : f.type === "choice" ? title(v)
+  return f.type === "bool" ? (v ? "Yes" : "No") : f.type === "ref" || f.type === "file" ? labels[f.name] ?? "Chosen" : f.type === "choice" ? f.names?.[v] ?? title(v)
     : f.type === "date" ? showDate(v) : f.type === "datetime" ? showTime(v) : f.type === "password" ? "••••••••" : String(v);
 }
 
@@ -225,8 +229,8 @@ export function SmartForm({ fields, steps, initial, submit, onSubmit }: {
               return (
                 <div key={f.name} className={cn("grid content-start gap-1.5", wide && "sm:col-span-2")}>
                   <Label htmlFor={id}>{f.label}{!f.required && f.type !== "bool" && <span className="font-normal text-muted-foreground"> (optional)</span>}</Label>
-                  <Control f={f} id={id} v={values[f.name]} labels={labels} invalid={!!errors[f.name]}
-                    set={(v, l) => { setValues((x) => ({ ...x, [f.name]: v })); if (l) setLabels((x) => ({ ...x, [f.name]: l })); if (errors[f.name]) setErrors(({ [f.name]: _, ...r }) => r); }} />
+                  <Control f={f} id={id} school={f.school?.(values)} v={values[f.name]} labels={labels} invalid={!!errors[f.name]}
+                    set={(v, l) => { setValues((x) => ({ ...x, ...Object.fromEntries((f.clears ?? []).map((n) => [n, null])), [f.name]: v })); if (l) setLabels((x) => ({ ...x, [f.name]: l })); if (errors[f.name]) setErrors(({ [f.name]: _, ...r }) => r); }} />
                   <p id={`${id}-note`} className={cn("text-xs empty:hidden", errors[f.name] ? "font-medium text-bad" : "text-muted-foreground")}>{errors[f.name] ?? f.help}</p>
                 </div>);
             })}</div>)}

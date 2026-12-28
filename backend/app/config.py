@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     public_url: str = ""  # set this when using a custom domain
     backup_key: str = ""
     session_hours: int = 12
+    admin_login_codes: bool = True  # email administrators a code at sign-in, once email is set up
 
     resend_api_key: str = ""
     email_from: str = ""

@@ -1,8 +1,9 @@
 import { motion } from "framer-motion";
 import { ArrowLeft, Loader2 } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api } from "@/api";
+import { toast } from "sonner";
+import { api, ApiError } from "@/api";
 import campus from "@/assets/photos/campus.jpg";
 import { PasswordInput, SmartForm, type FormField, type Step } from "@/app/form";
 import { Logo } from "@/app/kit";
@@ -30,15 +31,58 @@ function Frame({ heading, about, error, children, foot }: { heading: string; abo
 }
 const Back = <Link to="/login" className="inline-flex items-center gap-1"><ArrowLeft className="size-4" />Back to sign in</Link>;
 
+type CodeStep = { step: "code"; token: string; email: string; wait: number };
+/** Administrators also enter a code from their email. The server counts the tries and the minute between codes. */
+function EnterCode({ start, onDone, onBack }: { start: CodeStep; onDone: () => void; onBack: (message?: string) => void }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState("");
+  const [token, setToken] = useState(start.token);
+  const [until, setUntil] = useState(() => Date.now() + start.wait * 1000);
+  const [now, setNow] = useState(Date.now);
+  const left = Math.max(0, Math.ceil((until - now) / 1000));
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
+  const fail = (x: unknown, stop: number[]) => {
+    const { message } = x as Error;
+    toast.error(message);
+    if (x instanceof ApiError && stop.includes(x.status)) return onBack(message);
+    setError(message); setBusy(false);
+  };
+  const check = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError("");
+    try { await api.post("/auth/login/verify", { token, code }); onDone(); } catch (x) { setCode(""); fail(x, [401, 429]); }
+  };
+  const resend = async () => {
+    setBusy(true); setError("");
+    try {
+      const r = await api.post<CodeStep>("/auth/login/resend", { token });
+      setToken(r.token); setCode(""); setNow(Date.now()); setUntil(Date.now() + r.wait * 1000); setBusy(false);
+      toast.success("New code sent");
+    } catch (x) { fail(x, [401]); }
+  };
+  return (
+    <Frame heading="Check your email" about={`Enter the 6-digit code we sent to ${start.email}. It works for 10 minutes.`} error={error}
+      foot={<button type="button" className="inline-flex items-center gap-1 text-link hover:underline" onClick={() => onBack()}><ArrowLeft className="size-4" />Back to sign in</button>}>
+      <form className="grid gap-4" onSubmit={check}>
+        <div className="grid gap-1.5"><Label htmlFor="code">Sign-in code</Label><Input id="code" className="h-11 text-center text-lg tracking-[0.4em] tabular-nums" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" title="6 digits" maxLength={6} required autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></div>
+        <Button size="lg" className="bg-primary h-11" disabled={busy || code.length < 6}>{busy && <Loader2 className="animate-spin" />}Sign in</Button>
+        <Button type="button" variant="outline" className="h-11 tabular-nums" disabled={busy || left > 0} onClick={resend}>{left > 0 ? `Resend code in ${left}s` : "Resend code"}</Button>
+      </form></Frame>
+  );
+}
+
 export function SignIn({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<CodeStep | null>(null);
   const signIn = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.currentTarget));
     setBusy(true); setError("");
-    try { await api.post("/auth/login", data); onDone(); } catch (x) { setError((x as Error).message); setBusy(false); }
+    try { const r = await api.post<CodeStep | { step: "done" }>("/auth/login", data); if (r.step === "code") { setStep(r); setBusy(false); } else onDone(); } catch (x) { setError((x as Error).message); setBusy(false); }
   };
+  if (step) return <EnterCode start={step} onDone={onDone} onBack={(message = "") => { setStep(null); setError(message); }} />;
   return (
     <Frame heading="Sign in" about="Use the account your school gave you." error={error} foot={<><Link to="/forgot">Forgot password?</Link><Link to="/register">Register</Link></>}>
       <form className="grid gap-4" onSubmit={signIn}>

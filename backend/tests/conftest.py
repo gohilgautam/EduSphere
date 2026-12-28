@@ -16,6 +16,10 @@ os.environ |= {"DATABASE_URL": ADMIN_URL.rsplit("/", 1)[0] + "/" + NAME, "JWT_SE
                "RAZORPAY_KEY_ID": "rzp_id", "RENDER_EXTERNAL_URL": "", "PUBLIC_URL": "", "BACKUP_KEY": "",
                "RESEND_API_KEY": "", "TWILIO_ACCOUNT_SID": ""}
 
+from app.config import Settings  # noqa: E402
+
+Settings.model_config["env_file"] = None  # blank values above would fall back to .env, and send real messages
+
 
 @pytest.fixture(scope="session", autouse=True)
 def database():
