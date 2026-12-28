@@ -1,24 +1,80 @@
 # EduSphere school management system
 
-FastAPI and PostgreSQL behind a React and TypeScript interface. It covers 44 of the 45 modules and all 12 roles in
-the proposal. Everyone signs in with a username and password; two-factor sign-in was removed. One Render
-web service serves both the API and the interface.
+EduSphere runs a school's daily work in one place: admissions, attendance, exams, fees, payroll, transport and
+more. One installation can hold several schools, each with its own branches, and each of the 12 roles sees only the
+records it needs.
+
+[Features](#features) · [Roles](#roles) · [Run it](#run-it-on-your-computer) · [Settings](#settings) ·
+[Deploy](#deploy-to-render) · [Maintenance](#maintenance) · [Tests](#tests)
+
+## Features
+
+There are 56 modules in 8 areas:
+
+| Area | Covers |
+| --- | --- |
+| Administration | Dashboard, school profile, users and roles, academic years and terms, branches |
+| Student management | Admissions, student profiles, attendance, promotion and transfer, ID cards and certificates |
+| Academic management | Classes, subjects, timetables, homework, online learning, exams, report cards |
+| Staff management | Staff profiles, attendance, leave, payroll |
+| Finance management | Fees, online payments, income and expenses, accounting |
+| School operations | Library, transport and GPS tracking, hostel, inventory, visitors |
+| Communication and portals | Parent, student and teacher portals, notifications, events and announcements |
+| Authentication and security | Sign-in, registration, permissions, password recovery, sessions, activity logs, account lockout, encrypted backups |
+
+Parents, teachers and students also have their own tools:
+
+| For | What they can do |
+| --- | --- |
+| Parents | Ask for a child's leave, book a meeting with a teacher, sign consent forms, send complaints and suggestions, keep health details up to date, message teachers, and get a message when a child is marked absent |
+| Teachers | Message a person or a whole class, approve student leave, plan lessons and follow syllabus progress, run quizzes that mark themselves, build exam papers from a question bank, record behavior, see who needs help, cover lessons, write report card remarks, and reuse homework |
+| Students | Take timed quizzes, ask a teacher a question, plan study with reminders, follow progress across exams, earn badges, reserve library books, join clubs and events, show a digital ID with a QR code, and request certificates |
+
+The interface is available in English, Hindi and Gujarati. To look around without an account, open `/demo`: a
+fictional school that runs only in the browser and never reads or changes the database.
+
+## Roles
+
+Super administrator, school administrator, principal, vice principal, accountant, teacher, receptionist, librarian,
+transport manager, hostel warden, parent and student.
+
+Each role has default permissions in `backend/app/access.py`. Everyone signs in with a username and password.
+Administrators also enter an emailed code once [email is set up](#optional-services).
+
+## How it is built
+
+The API uses FastAPI, SQLAlchemy and PostgreSQL. The interface uses React, TypeScript, Vite and Tailwind CSS. In
+production, one web service serves both.
 
 | Folder | What is in it |
 | --- | --- |
 | `backend/app/models.py` | Tables. All of them live in the `campusly` Postgres schema. |
-| `backend/app/access.py` | The 44 modules, default permissions, and which records each role can reach |
+| `backend/app/access.py` | The 56 modules, default permissions, and which records each role can reach |
 | `backend/app/resources.py` | Which tables each module shows, and the rules checked before saving |
 | `backend/app/crud.py` | List, create, edit, delete, approve, import and export for every table |
 | `backend/app/ops.py` | Workflows such as marks, payroll, billing and attendance |
+| `backend/app/classroom.py` | Messages, meetings, consent, quizzes, planner, cover lessons and the other tools for families and teachers |
 | `backend/app/auth.py` | Sign-in, registration, recovery and sessions |
-| `frontend/src` | The EduSphere interface: React, Tailwind CSS, shadcn/ui, Three.js and Recharts. Forms and tables are generated from `/api/meta`; `pages/Dashboards.tsx` has one dashboard per role. `/demo` opens a fictional school that runs only in the browser (`src/demo`); it never reads or changes the database. |
+| `frontend/src` | The EduSphere interface: React, Tailwind CSS, shadcn/ui, Three.js and Recharts. Forms and tables are generated from `/api/meta`; `pages/Dashboards.tsx` has one dashboard per role. |
+| `frontend/src/demo` | The browser-only school shown at `/demo` |
+| `frontend/src/i18n` | Hindi and Gujarati translations |
+| `backend/migrations` | Database migrations (Alembic) |
+| `backend/tests` | API tests |
 
 To add a field, edit `models.py` and create a migration. The form, table, import and export pick it up.
 
 ## Run it on your computer
 
-You need Python 3.14 or later and Node 22 or later. Settings come from `.env`; `.env.example` lists them all.
+You need Python 3.14 or later, Node 22.12 or later, and a PostgreSQL database.
+
+First copy the example settings, then fill in `DATABASE_URL` and `JWT_SECRET` in `.env`. Skip this if you already have a
+`.env`, because copying replaces it:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Then, from the project folder, install, build and start it:
 
 ```powershell
 python -m venv .venv
@@ -32,7 +88,24 @@ cd frontend; npm install; npm run build; cd ..\backend
 Open http://localhost:8010. The API reference is at
 `/api/docs`. While changing the interface, also run `npm run dev` in `frontend` and open http://localhost:5173.
 
-`init` prints a password for `superadmin` and `schooladmin` once.
+`init` prints a password for `superadmin` and `schooladmin` once, so save them.
+
+## Settings
+
+Settings are read from `.env` in the project folder, or from environment variables. Never commit `.env`.
+
+| Setting | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | PostgreSQL connection string |
+| `JWT_SECRET` | Yes | Signs sessions. Create one with `python -c "import secrets; print(secrets.token_hex(32))"` |
+| `School_API_Key` | For GPS | Key that bus trackers send |
+| `FRONTEND_URL` | No | Address of the development interface. Default: `http://localhost:5173` |
+| `PUBLIC_URL` | No | Public address, when using a custom domain |
+| `BACKUP_KEY` | No | Encrypts backups. Default: `JWT_SECRET` |
+| `SESSION_HOURS` | No | How long a sign-in lasts. Default: 12 |
+| `ADMIN_LOGIN_CODES` | No | Emails administrators a sign-in code once email is set up. Default: `true` |
+
+Email, SMS, WhatsApp and online payments have their own settings under [Optional services](#optional-services).
 
 ## Deploy to Render
 
@@ -53,6 +126,9 @@ If you use a custom domain, set `PUBLIC_URL` to it (for example `https://school.
 | Email: reset links, checks, alerts | `RESEND_API_KEY`, `EMAIL_FROM` |
 | SMS and WhatsApp | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_SMS_FROM`, `TWILIO_WHATSAPP_FROM` |
 | Online fee payments | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` |
+
+When a child is marked absent today, parents always get a message inside EduSphere. Once email is set up, those with a
+confirmed email address also get an email.
 
 Until email is set up, an administrator creates
 password links under **Users and roles**.

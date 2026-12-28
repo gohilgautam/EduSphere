@@ -13,6 +13,7 @@ import { t } from "@/i18n";
 import { groupOf, ICONS, NAV, ROLES } from "@/lib/catalog";
 import { showTime, title, useCan, useDemo, useListInfo, useMeta, useRows, useYear } from "@/lib/core";
 import { cn } from "@/lib/utils";
+import { todoLink, useTodo } from "@/pages/classroom";
 import { useMarkRead, type Message } from "@/pages/panels";
 import { Choice } from "./form";
 import { Act, Avatar, Load, Loading, None } from "./kit";
@@ -96,16 +97,17 @@ function Notifications() {
   const can = useCan();
   const { data } = useQuery({ queryKey: ["/dashboard"], queryFn: () => api.get<{ tasks: { module: string; count: number; text: string }[] }>("/dashboard"), enabled: can("dashboard") });
   const news = useRows("announcements", { size: 4 });
-  const tasks = data?.tasks ?? [];
+  const todo = useTodo(), tasks = [...(data?.tasks ?? []).map((x) => ({ ...x, to: `/m/${x.module}` })), ...todo.map((x) => ({ ...x, to: todoLink(x) }))];
   return <Drop icon={Bell} label="Notifications" count={tasks.length}>{(close) => <><DropHead>Notifications</DropHead><ul className="max-h-96 divide-y overflow-y-auto">
-    {tasks.map((t) => <li key={t.text}><Link to={`/m/${t.module}`} onClick={close} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-accent"><ClipboardCheck className="size-4 text-link" aria-hidden /><span className="flex-1 font-medium">{title(t.text)}</span><b className="tabular-nums">{t.count}</b></Link></li>)}
+    {tasks.map((t) => <li key={t.text}><Link to={t.to} onClick={close} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-accent"><ClipboardCheck className="size-4 text-link" aria-hidden /><span className="flex-1 font-medium">{title(t.text)}</span><b className="tabular-nums">{t.count}</b></Link></li>)}
     {news.items.map((a) => <li key={a.id} className="flex gap-3 px-4 py-3 text-sm"><Megaphone className="mt-0.5 size-4 shrink-0 text-good" aria-hidden /><span><b className="font-medium" translate="no">{a.title}</b><span translate="no" className="line-clamp-2 text-muted-foreground">{a.body}</span></span></li>)}
     {!tasks.length && !news.items.length && <li className="px-4"><None>Nothing new.</None></li>}</ul></>}</Drop>;
 }
 function Messages() {
-  const { unread } = useMeta();
+  const { unread, unread_chats = 0 } = useMeta();
   const can = useCan(), mark = useMarkRead();
-  return <Drop icon={Mail} label="Messages" count={unread}>{(close) => <><DropHead side={unread > 0 && <Act size="sm" variant="ghost" onClick={mark}><CheckCheck />Mark all as read</Act>}>Messages</DropHead>
+  return <Drop icon={Mail} label="Messages" count={unread + unread_chats}>{(close) => <><DropHead side={unread > 0 && <Act size="sm" variant="ghost" onClick={mark}><CheckCheck />Mark all as read</Act>}>Messages</DropHead>
+    {can("messages") && <Link to="/m/messages" onClick={close} className="flex items-center justify-between border-b px-4 py-3 text-sm font-medium text-link hover:bg-accent">Private messages{unread_chats > 0 && <b className="rounded-full bg-primary px-2 text-xs leading-5 text-white">{unread_chats}</b>}</Link>}
     <div className="max-h-96 overflow-y-auto px-4 py-1"><Load<Message[]> path="/inbox" rows={2}>{(items) => items.length ? <ul className="divide-y">{items.slice(0, 8).map((i) => <li key={i.id} className="py-3 text-sm"><p className="flex items-center gap-2 font-medium">{!i.read && <i className="size-2 shrink-0 rounded-full bg-primary" />}<span translate="no">{i.title}</span></p><p translate="no" className="line-clamp-2 text-muted-foreground">{i.body}</p><p className="mt-1 text-xs text-muted-foreground">{showTime(i.at)}</p></li>)}</ul> : <None>No messages yet.</None>}</Load></div>
     {can("notifications") && <div className="grid grid-flow-col border-t text-center text-sm font-medium"><Link to="/m/notifications" onClick={close} className="py-3 text-link hover:bg-accent">Open inbox</Link>{can("notifications", "create") && <Link to="/m/notifications?tab=Send" onClick={close} className="flex items-center justify-center gap-2 border-l py-3 text-link hover:bg-accent"><PenLine className="size-4" aria-hidden />Write message</Link>}</div>}</>}</Drop>;
 }
@@ -114,7 +116,7 @@ function Crumbs() {
   const { pathname } = useLocation();
   const { modules } = useMeta();
   const [, kind, key] = pathname.split("/"), module = modules.find((m) => m.key === key);
-  const trail: [string, string?][] = kind === "m" && module ? [[groupOf(key).name], [module.title]] : kind === "people" ? [[key === "staff" ? "Teachers and staff" : "Students", `/m/${key}`], ["Profile"]] : kind === "print" || kind === "report" ? [["Print"]] : [[title(kind)]];
+  const trail: [string, string?][] = kind === "m" && module ? [[groupOf(key).name], [module.title]] : kind === "people" ? [[key === "staff" ? "Teachers and staff" : "Students", `/m/${key}`], ["Profile"]] : kind === "print" || kind === "report" ? [["Print"]] : kind === "id" ? [["Student ID check"]] : [[title(kind.replace("-", " "))]];
   if (trail.length > 1 && trail[0][0] === trail[1][0]) trail.shift();
   return <nav aria-label="Breadcrumb" className="min-w-0 text-sm"><ol className="flex items-center gap-1.5 whitespace-nowrap">{kind !== "dashboard" && <li className="flex items-center gap-1.5 text-muted-foreground max-xl:hidden"><Link to="/dashboard" className="hover:text-foreground hover:underline">Dashboard</Link><ChevronRight className="size-3.5" aria-hidden /></li>}
     {trail.map(([name, to], i) => { const last = i === trail.length - 1; return <li key={name} aria-current={last ? "page" : undefined} className={cn("flex min-w-0 items-center gap-1.5", last ? "font-semibold" : "text-muted-foreground max-md:hidden")}>{to ? <Link to={to} className="hover:text-foreground hover:underline">{name}</Link> : <span className="truncate">{name}</span>}{!last && <ChevronRight className="size-3.5" aria-hidden />}</li>; })}</ol></nav>;

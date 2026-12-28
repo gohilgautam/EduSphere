@@ -1,7 +1,7 @@
 /** Screens for work that isn't a plain list: roll call, marks, timetables, statements, messages and security. */
 import { useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Bus, CheckCheck, Download, GraduationCap, LockKeyhole, Mail, MapPin, Printer, Send, Upload, UserCheck, UsersRound, Wallet, TrendingDown, TrendingUp } from "lucide-react";
-import { useRef, useState, type ComponentType } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, query, type Row } from "@/api";
 import { Choice, DatePicker, Picker, SmartForm } from "@/app/form";
@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { t } from "@/i18n";
 import { showTime, title, useCan, useMeta, useMoney, useRun } from "@/lib/core";
 import { cn } from "@/lib/utils";
+import { CLASSROOM, CoverLessons, NeedsHelp, type PanelInfo } from "./classroom";
 
 const Bar = ({ children }: { children: React.ReactNode }) => <div className="no-print mb-5 flex flex-wrap items-end gap-3">{children}</div>;
 const Pick = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="grid w-full gap-1.5 sm:w-64"><Label>{label}</Label>{children}</div>;
@@ -21,17 +22,17 @@ const Pick = ({ label, children }: { label: string; children: React.ReactNode })
 // --- Attendance ---
 const MARKS: Record<string, string[]> = { student: ["present", "absent", "late", "excused"], hostel: ["present", "absent", "late", "excused"], staff: ["present", "absent", "late", "leave"] };
 const TINT: Record<string, string> = { present: "border-emerald-500/60 bg-emerald-500/12 text-good", absent: "border-red-500/60 bg-red-500/12 text-bad" };
-type Person = { id: number; name: string; number: string; status: string | null; note: string | null };
+type Person = { id: number; name: string; number: string; status: string | null; note: string | null; on_leave?: boolean };
 
 function RollSheet({ kind, date, filter, people }: { kind: string; date: string; filter: Record<string, number | null>; people: Person[] }) {
   const run = useRun();
-  const [marks, setMarks] = useState<Record<number, string>>(() => Object.fromEntries(people.map((p) => [p.id, p.status ?? "present"])));
+  const [marks, setMarks] = useState<Record<number, string>>(() => Object.fromEntries(people.map((p) => [p.id, p.status ?? (p.on_leave ? "excused" : "present")])));
   if (!people.length) return <Empty icon={UsersRound}>Nobody to mark here.</Empty>;
   const count = (m: string) => people.filter((p) => marks[p.id] === m).length;
   return <>
     <div className="mb-4 flex flex-wrap gap-2">{MARKS[kind].map((m) => <Status key={m} value={m}>{title(m)} {count(m)}</Status>)}</div>
     <Records rows={people} keyOf={(p) => p.id} columns={[
-      { label: "Name", cell: (p) => <span className="flex items-center gap-3 font-medium max-md:justify-end"><Avatar name={p.name} className="size-8" />{p.name}</span> }, { label: "Number", cell: (p) => p.number },
+      { label: "Name", cell: (p) => <span className="flex items-center gap-3 font-medium max-md:justify-end"><Avatar name={p.name} className="size-8" />{p.name}{p.on_leave && <Status value="leave">On approved leave</Status>}</span> }, { label: "Number", cell: (p) => p.number },
       { label: "Attendance", cell: (p) => <div className="flex flex-wrap justify-end gap-1.5 md:justify-start" role="radiogroup" aria-label={`Attendance for ${p.name}`}>
         {MARKS[kind].map((m) => <label key={m} className={cn("cursor-pointer rounded-full border px-3 py-1 text-sm transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50", marks[p.id] === m ? cn("font-semibold", TINT[m] ?? "border-amber-500/60 bg-amber-500/15 text-warn") : "text-muted-foreground hover:bg-muted")}>
           <input type="radio" className="sr-only" name={`p${p.id}`} checked={marks[p.id] === m} onChange={() => setMarks({ ...marks, [p.id]: m })} />{title(m)}</label>)}</div> }]} />
@@ -125,7 +126,7 @@ function ReportCards() {
   const [q, setQ] = useState("");
   const table = (rows: { id: number; name: string; number: string; section?: string }[]) => !rows.length ? <Empty>No students to show.</Empty> : (
     <Records rows={rows} keyOf={(r) => r.id} columns={[{ label: "Student", cell: (r) => <span className="font-semibold">{r.name}</span> }, { label: "Admission number", cell: (r) => r.number }, { label: "Section", cell: (r) => r.section ?? "–" },
-      { label: "Actions", actions: true, cell: (r) => <Button size="sm" variant="outline" onClick={() => go(`/report/${r.id}`)}>Report card</Button> }]} />);
+      { label: "Actions", actions: true, cell: (r) => <div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={() => go(`/progress/${r.id}`)}>Progress</Button><Button size="sm" variant="outline" onClick={() => go(`/report/${r.id}`)}>Report card</Button></div> }]} />);
   if (user.role === "parent" || user.role === "student") return <Load<any> path="/portal">{({ children }) => table(children.map((c: any) => ({ id: c.id, name: c.student.name, number: c.student.number, section: c.student.section })))}</Load>;
   return <><Bar><Pick label="Find a student"><Input className="bg-card" type="search" aria-label="Find a student" placeholder="Name or admission number" value={q} onChange={(e) => setQ(e.target.value)} /></Pick></Bar>
     <Load<{ items: Row[] }> path={`/r/students${query({ q, status: "active", size: 50 })}`}>{({ items }) => table(items.map((s) => ({ id: s.id, name: s.full_name, number: s.admission_no, section: s._labels?.section_id })))}</Load></>;
@@ -272,15 +273,16 @@ function Backups() {
 }
 
 /** Extra tabs by module. `needs` is the action required to see the tab; `first` puts it before the lists. */
-export const PANELS: Record<string, { name: string; view: ComponentType; needs?: string; first?: boolean }[]> = {
+export const PANELS: Record<string, PanelInfo[]> = {
+  ...CLASSROOM,
   branches: [{ name: "Compare", view: Branches }],
   registration: [{ name: "Waiting for activation", view: Registrations }],
   student_attendance: [{ name: "Take attendance", view: rollCall("student"), needs: "create", first: true }],
   staff_attendance: [{ name: "Take attendance", view: rollCall("staff"), needs: "create", first: true }],
   hostel: [{ name: "Take attendance", view: rollCall("hostel"), needs: "create" }],
   promotion: [{ name: "Move students", view: MoveStudents, first: true }],
-  timetables: [{ name: "Week", view: Week, first: true }],
-  results: [{ name: "Report cards", view: ReportCards, first: true }],
+  timetables: [{ name: "Week", view: Week, first: true }, { name: "Cover", view: CoverLessons, needs: "edit" }],
+  results: [{ name: "Report cards", view: ReportCards, first: true }, { name: "Need help", view: NeedsHelp, not: ["parent", "student"] }],
   payroll: [{ name: "Create payslips", view: RunPayroll, needs: "create" }],
   accounting: [{ name: "Statement", view: Statement }],
   transport: [{ name: "Live positions", view: () => <Panel heading="Latest bus positions"><LiveBuses /></Panel> }],

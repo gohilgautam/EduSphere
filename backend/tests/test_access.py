@@ -7,7 +7,7 @@ from app.resources import RESOURCES
 
 def test_modules_and_roles():
     from app.access import DEFAULTS, MODULES
-    assert len(MODULES) == 44 and set(DEFAULTS) == set(m.ROLES) and len(m.ROLES) == 12
+    assert len(MODULES) == 56 and set(DEFAULTS) == set(m.ROLES) and len(m.ROLES) == 12
 
 
 @pytest.mark.parametrize("role", [r for r in m.ROLES if r != "super_admin"])

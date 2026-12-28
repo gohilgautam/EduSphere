@@ -2,7 +2,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle, ArrowRight, BedDouble, BookOpen, BookOpenCheck, Building2, Bus, CalendarCheck, CalendarDays, CircleDollarSign, ClipboardCheck, ClipboardList, DoorOpen, FlaskConical,
-  FileText, GraduationCap, IdCard, LibraryBig, LogIn, Megaphone, Route as RouteIcon, School, Send, ShieldCheck, UserPlus, Users, Wallet, type LucideIcon,
+  FileText, GraduationCap, IdCard, LibraryBig, LogIn, Megaphone, Route as RouteIcon, School, Send, ShieldCheck, TrendingUp, UserPlus, Users, Wallet, type LucideIcon,
 } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -20,6 +20,7 @@ import { dayKey, showDate, showDay, showTime, title, useCan, useDemo, useListInf
 import { cn } from "@/lib/utils";
 import { LiveBuses, MarkSheet, payOnline, Slot, type StatementData } from "./panels";
 import { Act } from "@/app/kit";
+import { Waiting } from "./classroom";
 
 type Quick = { to: string; label: string; icon: LucideIcon; module: string; action?: string };
 
@@ -277,7 +278,7 @@ function Teacher() {
   const [paper, setPaper] = useState<Row | null>(null);
   return <Page><Welcome about="Your lessons, classes and marking for today." quick={[{ to: "/m/student_attendance", label: "Take attendance", icon: CalendarCheck, module: "student_attendance", action: "create" }, { to: "/m/homework?tab=assignments&new=1", label: "Set homework", icon: ClipboardList, module: "homework", action: "create" }, { to: "/m/online_learning?new=1", label: "Share lesson", icon: BookOpen, module: "online_learning", action: "create" }]} />
     <Load<any> path="/portal">{(d) => <><Stats items={[{ label: "Lessons today", value: d.today.length, icon: CalendarDays, to: "/m/timetables" }, { label: "Classes to mark", value: d.sections.filter((s: any) => !s.marked).length, icon: CalendarCheck, to: "/m/student_attendance" }, { label: "Mark sheets to fill", value: d.papers.length, icon: FileText }, { label: "Homework to mark", value: d.to_grade.length, icon: ClipboardList, to: "/m/homework?tab=submissions" }]} />
-      <Grid><Panel heading={`${d.day}'s lessons`} action={<More to="/m/timetables">Week</More>}>{d.today.length ? <div className="grid gap-2">{d.today.map((s: Row) => <Slot key={s.id} slot={s} />)}</div> : <None>No lessons today.</None>}</Panel>
+      <Grid>{d.cover?.length > 0 && <Panel heading="Lessons you cover today"><div className="grid gap-2">{d.cover.map((s: Row) => <Slot key={s.id} slot={s} />)}</div></Panel>}<Waiting /><Panel heading={`${d.day}'s lessons`} action={<More to="/m/timetables">Week</More>}>{d.today.length ? <div className="grid gap-2">{d.today.map((s: Row) => <Slot key={s.id} slot={s} />)}</div> : <None>No lessons today.</None>}</Panel>
         <Panel heading="Your classes">{d.sections.length ? <Rows>{d.sections.map((s: any) => <Line key={s.id} icon={Users} main={s.name}><Status value={s.marked ? "present" : "pending"}>{s.marked ? "Attendance taken" : "Not taken yet"}</Status></Line>)}</Rows> : <None>No classes are assigned to you yet. Ask the school office to add you under Subjects.</None>}</Panel>
         <Panel heading="Marks to enter">{d.papers.length ? <Rows>{d.papers.map((p: Row) => <Line key={p.id} icon={FileText} main={p.title} sub={title(p.status)}><Button size="sm" onClick={() => setPaper(p)}>Enter marks</Button></Line>)}</Rows> : <None>All marks are in.</None>}</Panel>
         <Panel heading="Homework to mark" action={<More to="/m/homework?tab=submissions" />}>{d.to_grade.length ? <Rows>{d.to_grade.slice(0, 6).map((s: Row) => <Line key={s.id} icon={ClipboardList} main={s._labels?.assignment_id} sub={s._labels?.student_id} />)}</Rows> : <None>Nothing to mark.</None>}</Panel><Upcoming /></Grid></>}</Load>
@@ -293,8 +294,8 @@ function ChildPage({ c, day }: { c: any; day: string }) {
     <Panel><div className="flex flex-wrap items-center gap-6"><Ring value={c.attendance.percent === null ? null : Math.round(c.attendance.percent)} label="Attendance" />{exam && <Ring value={Math.round(exam.percent)} label="Latest exam" />}
       <div className="min-w-48 flex-1"><h2 className="text-xl font-bold">{c.student.name}</h2><p className="text-muted-foreground">{[c.student.section, c.student.number].filter(Boolean).join(", ")}</p>
         <p className="mt-2 text-sm text-muted-foreground">Absent {plural(c.attendance.absent ?? 0)}, late {plural(c.attendance.late ?? 0)}</p></div>
-      {exam && <Button variant="outline" asChild><Link to={`/report/${c.id}`}><FileText />Report card</Link></Button>}</div></Panel>
-    <Grid><Panel heading={`${day}'s lessons`} action={<More to="/m/timetables">Week</More>}>{c.today.length ? <div className="grid gap-2">{c.today.map((s: Row) => <Slot key={s.id} slot={s} />)}</div> : <None>No lessons today.</None>}</Panel>
+      {exam && <div className="flex flex-wrap gap-2"><Button variant="outline" asChild><Link to={`/progress/${c.id}`}><TrendingUp />Progress</Link></Button><Button variant="outline" asChild><Link to={`/report/${c.id}`}><FileText />Report card</Link></Button></div>}</div></Panel>
+    <Grid><Waiting /><Panel heading={`${day}'s lessons`} action={<More to="/m/timetables">Week</More>}>{c.today.length ? <div className="grid gap-2">{c.today.map((s: Row) => <Slot key={s.id} slot={s} />)}</div> : <None>No lessons today.</None>}</Panel>
       <Panel heading="Homework" action={<More to="/m/homework" />}>{c.homework.length ? <Rows>{c.homework.map((h: Row) => <Line key={h.id} icon={ClipboardList} main={h.title} sub={`${h._labels?.subject_id}, due ${showTime(h.due_at)}`}>{h.submitted ? <Status value="received">Handed in</Status> : user.role === "student" ? <Button size="sm" variant="outline" asChild><Link to="/m/homework">Hand in</Link></Button> : <Status value="pending">To do</Status>}</Line>)}</Rows> : <None>No homework due.</None>}</Panel>
       <Bars heading={exam ? exam.name : "Results"} about={exam && `${exam.total} of ${exam.out_of} marks, grade ${exam.grade}`} x="subject" data={(exam?.subjects ?? []).map((s: any) => ({ subject: s.subject, percent: Math.round((100 * (s.marks ?? 0)) / s.max) }))} series={[{ key: "percent", name: "Marks", color: "var(--chart-1)" }]} format={(v) => `${Math.round(v)}%`} />
       {c.invoices && <Panel heading="Fees due" action={<b className="tabular-nums">{money(due)}</b>}>{c.invoices.length ? <Rows>{c.invoices.map((i: Row) => { const left = i.amount - i.discount - i.paid; return <Line key={i.id} icon={Wallet} main={i.title} sub={`Due ${showDate(i.due_date)}`}>
@@ -304,7 +305,8 @@ function Family() {
   const { user } = useMeta();
   const [at, setAt] = useState("0");
   const student = user.role === "student";
-  return <Page><Welcome about={student ? "Your lessons, homework and results." : "How your children are doing at school."} quick={[{ to: "/m/homework", label: "Homework", icon: ClipboardList, module: "homework" }, { to: "/m/results", label: "Results", icon: BookOpenCheck, module: "results" }, { to: "/m/fees", label: "Fees", icon: Wallet, module: "fees" }]} />
+  return <Page><Welcome about={student ? "Your lessons, homework and results." : "How your children are doing at school."} quick={[{ to: "/m/homework", label: "Homework", icon: ClipboardList, module: "homework" }, { to: "/m/results", label: "Results", icon: BookOpenCheck, module: "results" }, { to: "/m/fees", label: "Fees", icon: Wallet, module: "fees" },
+    { to: "/m/student_leave?new=1", label: "Ask for leave", icon: CalendarDays, module: "student_leave", action: "create" }, { to: "/m/certificates", label: "Digital ID", icon: IdCard, module: "certificates" }]} />
     <Load<any> path="/portal">{(d) => !d.children.length ? <Empty icon={GraduationCap}>No student record is linked to this account yet. Ask the school office to link it.</Empty> : <>
       {d.children.length > 1 && <Tabs value={at} onValueChange={setAt}><TabsList>{d.children.map((c: any, i: number) => <TabsTrigger key={c.id} value={String(i)}>{c.student.name}</TabsTrigger>)}</TabsList></Tabs>}
       <ChildPage key={at} c={d.children[Number(at)] ?? d.children[0]} day={d.day} /></>}</Load></Page>;

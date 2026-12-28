@@ -30,6 +30,11 @@ function scope(role: string, key: string): Row[] {
   const has = (f: string) => fields[key]?.some((x) => x.name === f);
   if (role === "parent" || role === "student") {
     const mine = kids(role), sections = mine.map((id) => byId("students", id)!.section_id);
+    if (key === "complaints") return all.filter((r) => r.created_by_id === person(role).id);
+    if (key === "behavior_notes") return all.filter((r) => mine.includes(r.student_id) && r.shared);
+    if (key === "consent_forms") return all.filter((r) => !r.section_id || sections.includes(r.section_id));
+    if (key === "quizzes") return all.filter((r) => r.status === "published" && sections.includes(r.section_id));
+    if (key === "meeting_slots") return all.filter((r) => mine.includes(r.student_id) || (!r.student_id && r.date >= TODAY));
     if (key === "students") return all.filter((r) => mine.includes(r.id));
     if (key === "announcements" || key === "events") return all;
     if (key === "routes") { const r = rows("route_students").filter((x) => mine.includes(x.student_id)).map((x) => x.route_id); return all.filter((x) => r.includes(x.id)); }
@@ -43,6 +48,10 @@ function scope(role: string, key: string): Row[] {
     const mine = new Set(mySections());
     if (key === "students") return all.filter((r) => mine.has(r.section_id));
     if (key === "sections") return all.filter((r) => mine.has(r.id));
+    if (key === "consent_forms") return all.filter((r) => !r.section_id || mine.has(r.section_id));
+    if (key === "meeting_slots") return all.filter((r) => r.staff_id === me);
+    if (key === "questions") return all.filter((r) => r.subject_id === 2);
+    if (key === "quizzes" || key === "lesson_plans" || key === "doubts") return all.filter((r) => mine.has(r.section_id) && r.subject_id === 2);
     if (key === "timetable_slots" || key === "teaching_assignments") return all.filter((r) => r.staff_id === me);
     if (key === "exam_papers" || key === "assignments") return all.filter((r) => mine.has(r.section_id) && r.subject_id === 2);
     if (key === "submissions") { const a = new Set(scope(role, "assignments").map((x) => x.id)); return all.filter((r) => a.has(r.assignment_id)); }
@@ -98,7 +107,7 @@ function card(id: number) {
   const exams = rows("exams").map((e) => {
     const subjects = rows("exam_papers").filter((p) => p.exam_id === e.id && p.section_id === s.section_id && p.status === "published").reverse().map((p) => { const m = markOf(p, id); return { subject: label("subjects", p.subject_id), marks: m.marks, max: p.max_marks, absent: m.absent, grade: grade(m.marks ?? 0), passed: (m.marks ?? 0) >= p.pass_marks, remark: m.remark }; });
     const total = subjects.reduce((t, x) => t + (x.marks ?? 0), 0), out_of = subjects.length * 100, percent = out_of ? Math.round((1000 * total) / out_of) / 10 : 0;
-    return { id: e.id, name: e.name, subjects, total, out_of, percent, grade: grade(percent), passed: subjects.every((x) => x.passed) };
+    return { id: e.id, name: e.name, subjects, total, out_of, percent, grade: grade(percent), passed: subjects.every((x) => x.passed), remarks: rows("report_remarks").filter((r) => r.exam_id === e.id && r.student_id === id).map((r) => ({ by: byId("users", r.created_by_id)!.full_name, text: r.remark })) };
   }).filter((e) => e.subjects.length);
   return { student: { id, name: s.full_name, number: s.admission_no, section: label("sections", s.section_id) }, attendance: { absent: count("absent"), late, present, days: days.length, percent: Math.round((1000 * (present + late)) / days.length) / 10 }, exams };
 }
@@ -153,11 +162,134 @@ function print(kind: string, id: number) {
   const st = byId("students", r.student_id)!; const idCard = r.kind === "id card";
   return { ...base, layout: idCard ? "card" : "page", title: idCard ? "Student ID card" : r.kind.replace(/^./, (c: string) => c.toUpperCase()), number: r.serial_no, body: idCard ? null : `This is to certify that ${st.full_name}, admission number ${st.admission_no}, is a student of ${label("sections", st.section_id)} at ${s.name}.`, fields: [["Name", st.full_name], ["Admission number", st.admission_no], ["Class", label("sections", st.section_id)], ["Date of birth", long(st.date_of_birth)], ["Issued", long(r.issued_on)]] };
 }
+// --- Classroom: messages, quizzes, planner and the rest. Mirrors backend/app/classroom.py. ---
+type Chat = { a: number; b: number; body: string; at: string; read: boolean };
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+let chats: Chat[] = [
+  { a: 139, b: 16, body: "Hello, how is Diya getting on with fractions?", at: ago(1500), read: true }, { a: 16, b: 139, body: "She is doing well. A little practice with word problems at home would help.", at: ago(1440), read: true },
+  { a: 139, b: 16, body: "Thank you, we will do that. Could we also talk at the meeting on Friday?", at: ago(35), read: false }, { a: 15, b: 140, body: "Well done on your last test, Aarav.", at: ago(90), read: false },
+];
+const ID = (role: string) => person(role).id as number;
+const waitingChats = (role: string) => chats.filter((c) => c.b === ID(role) && !c.read).length;
+function contacts(role: string) {
+  const me = ID(role), found = new Map<number, { name: string; about: string }>();
+  if (role === "teacher") { found.set(139, { name: "Rahul Sharma", about: "Parent of Diya Sharma" }); for (const s of inSection(44).slice(0, 12)) found.set(10000 + s.id, { name: s.full_name, about: label("sections", 44) }); }
+  else for (const id of kids(role)) for (const a of rows("teaching_assignments").filter((x) => x.section_id === byId("students", id)!.section_id)) { const s = byId("staff", a.staff_id)!, old = found.get(s.user_id), name = label("subjects", a.subject_id); found.set(s.user_id, { name: s.full_name, about: old ? `${old.about}, ${name}` : name }); }
+  return [...found].map(([id, p]) => { const talk = chats.filter((c) => (c.a === me && c.b === id) || (c.a === id && c.b === me)), last = talk.at(-1); return { id, ...p, photo: id <= 138 ? portrait(id) : undefined, unread: talk.filter((c) => c.b === me && !c.read).length, last: last?.body ?? null, at: last?.at ?? null, can_write: true }; })
+    .sort((x, y) => (y.at ?? "").localeCompare(x.at ?? "") || x.name.localeCompare(y.name));
+}
+const chosenQuestions = new Map<string, number[]>([["quizzes1", [1, 2, 3, 4]], ["quizzes2", [6, 7]], ["quizzes3", [1, 3, 5]]]);
+const questionsOf = (kind: string, id: number) => (chosenQuestions.get(kind + id) ?? []).map((q) => byId("questions", q)!).filter(Boolean);
+const brief = (q: Row, answer = true) => ({ id: q.id, question: q.question, kind: q.kind, marks: q.marks, topic: q.topic, difficulty: q.difficulty, options: Object.fromEntries(["a", "b", "c", "d"].filter((k) => q[`option_${k}`]).map((k) => [k, q[`option_${k}`]])), ...(answer ? { answer: q.answer } : {}) });
+type Try = { answers: Record<string, string>; ends: number; done: boolean; score: number; out_of: number };
+const tries = new Map<number, Try>([[2, { answers: { 6: "c", 7: "a" }, ends: 0, done: true, score: 1, out_of: 2 }]]);
+const wrapUp = (id: number, x: Try) => { const q = questionsOf("quizzes", id); x.done = true; x.score = q.reduce((n, y) => n + (x.answers[y.id] === y.answer ? y.marks : 0), 0); x.out_of = q.reduce((n, y) => n + y.marks, 0); };
+const myQuizzes = () => scope("student", "quizzes").map((q) => { const x = tries.get(q.id), now = new Date().toISOString(); if (x && !x.done && Date.now() > x.ends) wrapUp(q.id, x); const own: Body = { state: x?.done ? "done" : x ? "started" : now < q.opens_at ? "soon" : now >= q.closes_at ? "missed" : "open", score: x?.done ? x.score : null, out_of: x?.out_of ?? null }; return Object.assign(dress("quizzes")(q), own) as Row; });
+function planner() {
+  const next = day(1), out: Body[] = [];
+  const put = (kind: string, r: Row, date: string, module: string, done: boolean, sub: string | null, remind?: string | null) => out.push({ kind, id: r.id, title: r.title, date, module, done, sub, remind: !done && (remind ? remind <= TODAY : date <= next) });
+  for (const h of portal("student").children![0].homework as Row[]) put("homework", h, iso(new Date(h.due_at)), "homework", h.submitted, label("subjects", h.subject_id));
+  for (const p of scope("student", "exam_papers")) if (p.date >= TODAY) put("exam", p, p.date, "examinations", false, label("subjects", p.subject_id));
+  for (const q of myQuizzes()) if (q.closes_at > new Date().toISOString()) put("quiz", q, iso(new Date(q.closes_at)), "quizzes", q.state === "done", label("subjects", q.subject_id));
+  for (const k of scope("student", "study_tasks")) if (!k.done || k.due_on >= TODAY) put("task", k, k.due_on, "planner", k.done, k.notes, k.remind_on);
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+}
+const consentFor = () => scope("parent", "consent_forms").flatMap((f) => CHILDREN.map((c) => byId("students", c)!).filter((c) => !f.section_id || f.section_id === c.section_id).map((c) => { const r = rows("consent_replies").find((x) => x.form_id === f.id && x.student_id === c.id); return { id: f.id, title: f.title, details: f.details, due_on: f.due_on, open: f.due_on >= TODAY, student_id: c.id, student: c.full_name, answer: r?.answer ?? null, signed_name: r?.signed_name ?? null }; }));
+const covers = new Map<string, number>();
+function cover(date: string) {
+  const away = new Set([...rows("staff_attendance").filter((a) => a.date === date && ["absent", "leave"].includes(a.status)).map((a) => a.staff_id), ...rows("leave_requests").filter((l) => l.status === "approved" && l.start_date <= date && l.end_date >= date).map((l) => l.staff_id)]);
+  const today = rows("timetable_slots").filter((s) => s.weekday === weekday(date));
+  return today.filter((s) => away.has(s.staff_id)).sort((a, b) => a.start_time.localeCompare(b.start_time)).slice(0, 20).map((s) => {
+    const busy = new Set(today.filter((x) => x.start_time === s.start_time).map((x) => covers.get(`${x.id}${date}`) ?? x.staff_id)), chosen = covers.get(`${s.id}${date}`) ?? null;
+    return { ...dress("timetable_slots")(s), cover_id: chosen, cover: chosen && byId("staff", chosen)!.full_name, free: rows("staff").slice(0, 126).filter((x) => !away.has(x.id) && (!busy.has(x.id) || x.id === chosen)).slice(0, 25).map((x) => ({ id: x.id, name: x.full_name })) }; });
+}
+function badges(id: number) {
+  const c = card(id), out: Body[] = rows("achievements").filter((a) => a.student_id === id).map((a) => ({ title: a.title, kind: a.kind, about: a.reason, on: a.awarded_on }));
+  if (c.exams[0] && c.exams[0].percent >= 80) out.push({ title: "High achiever", kind: "academics", about: "Average marks of 80% or more", on: null });
+  if (rows("club_members").some((m) => m.student_id === id)) out.push({ title: "Team player", kind: "activities", about: "Joined a school club", on: null });
+  return out;
+}
+function todo(role: string) {
+  const n = (key: string, test: (r: Row) => boolean) => scope(role, key).filter(test).length, line = (module: string, count: number, text: string, tab: string | null = null) => ({ module, count, text, tab });
+  const all = role === "teacher" ? [line("messages", waitingChats(role), "unread messages"), line("meetings", n("meeting_slots", (s) => !!s.student_id), "meetings booked"), line("student_leave", n("student_leaves", (l) => l.status === "pending"), "student leave requests to decide"), line("doubts", n("doubts", (d) => d.status === "open"), "student questions to answer")]
+    : role === "parent" ? [line("messages", waitingChats(role), "unread messages"), line("meetings", n("meeting_slots", (s) => !!s.student_id), "meetings booked"), line("consent", consentFor().filter((f) => f.open && !f.answer).length, "forms to sign")]
+    : role === "student" ? [line("messages", waitingChats(role), "unread messages"), line("quizzes", myQuizzes().filter((q) => ["open", "started"].includes(q.state)).length, "quizzes to take"), line("planner", planner().filter((i) => i.remind && i.kind !== "quiz").length, "due soon in your planner"), line("library", n("book_reservations", (r) => r.status === "ready"), "reserved books to collect", "book_reservations")] : [];
+  return all.filter((x) => x.count);
+}
+function support(role: string) {
+  return scope(role, "students").slice(0, 400).map((s) => { const c = card(s.id), marks = c.exams[0]?.percent ?? null; return { id: s.id, name: s.full_name, number: s.admission_no, section: label("sections", s.section_id), attendance: c.attendance.percent, marks, low_attendance: c.attendance.percent < 75, low_marks: marks !== null && marks < 40 }; }).filter((r) => r.low_attendance || r.low_marks);
+}
+function syllabus(role: string) {
+  const groups = new Map<string, Row[]>();
+  for (const p of scope(role, "lesson_plans")) { const k = `${p.section_id}-${p.subject_id}`; groups.set(k, [...(groups.get(k) ?? []), p]); }
+  return [...groups.values()].map((g) => ({ section: label("sections", g[0].section_id), subject: label("subjects", g[0].subject_id), planned: g.length, completed: g.filter((p) => p.status === "completed").length, behind: g.filter((p) => p.status !== "completed" && p.week_start < day(-7)).length }));
+}
+/** A pattern that looks like a QR code but can't be scanned, because these people are fictional. */
+const fakeCode = () => { let cells = ""; for (let y = 0; y < 25; y++) for (let x = 0; x < 25; x++) { const corner = (a: number, b: number) => x >= a && x < a + 7 && y >= b && y < b + 7, edge = (a: number, b: number) => corner(a, b) && (x === a || x === a + 6 || y === b || y === b + 6 || (x > a + 1 && x < a + 5 && y > b + 1 && y < b + 5)), any = [[0, 0], [18, 0], [0, 18]] as const; if (any.some(([a, b]) => edge(a, b)) || (!any.some(([a, b]) => corner(a, b)) && (x * 7 + y * 13 + x * y) % 3 === 0)) cells += `M${x} ${y}h1v1h-1z`; } return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 27 27"><path d="${cells}"/></svg>`)}`; };
+const NEXT = Symbol("not a classroom request");
+function classroom(role: string, method: string, path: string, p: URLSearchParams, b: Body): unknown {
+  const [a, second, third, fourth] = path.slice(1).split("/"), id = Number(second), get = method === "GET", me = ID(role);
+  if (a === "todo") return todo(role);
+  if (a === "my") return (second === "students" ? kids(role).map((x) => ({ id: x, label: label("students", x) })) : rows("subjects").map((x) => ({ id: x.id, label: x.name }))).filter((x) => x.label.toLowerCase().includes((p.get("q") ?? "").toLowerCase()));
+  if (a === "chat") {
+    if (get && !second) return contacts(role);
+    if (get) { chats = chats.map((c) => (c.a === id && c.b === me ? { ...c, read: true } : c)); return chats.filter((c) => (c.a === me && c.b === id) || (c.a === id && c.b === me)).map((c, i) => ({ id: i + 1, mine: c.a === me, body: c.body, at: c.at, read: c.read })); }
+    if (second === "class") return { people: inSection(Number(third)).length * (b.to === "both" ? 2 : 1) };
+    chats.push({ a: me, b: id, body: b.body, at: new Date().toISOString(), read: false }); return {};
+  }
+  if (a === "meetings") {
+    if (second === "open") { const min = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5)), hm = (v: number) => `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}:00`; let created = 0; for (let s = min(b.start_time); s + b.minutes <= min(b.end_time); s += b.minutes, created++) add("meeting_slots", { staff_id: b.staff_id ?? ME[role as keyof typeof ME], date: b.date, start_time: hm(s), end_time: hm(s + b.minutes), place: b.place ?? null, student_id: null, booked_by_id: null, topic: null }); return created ? { created } : stop("There isn't room for one meeting between those times.", 422); }
+    return edit("meeting_slots", id, third === "book" ? { student_id: b.student_id, booked_by_id: me, topic: b.topic ?? null } : { student_id: null, booked_by_id: null, topic: null });
+  }
+  if (a === "consent") {
+    if (get && !second) return consentFor();
+    if (get) { const f = byId("consent_forms", id)!; return (f.section_id ? inSection(f.section_id) : scope(role, "students").slice(0, 200)).map((s) => { const r = rows("consent_replies").find((x) => x.form_id === id && x.student_id === s.id); return { id: s.id, name: s.full_name, number: s.admission_no, answer: r?.answer ?? null, signed_name: r?.signed_name ?? null }; }); }
+    const old = rows("consent_replies").find((x) => x.form_id === id && x.student_id === b.student_id), next = { answer: b.answer, signed_name: b.signed_name, created_by_id: me };
+    return old ? edit("consent_replies", old.id, next) : add("consent_replies", { form_id: id, student_id: b.student_id, ...next });
+  }
+  if (a === "complaints") return edit("complaints", id, { status: b.status, reply: b.reply ?? null });
+  if (a === "doubts") return edit("doubts", id, { answer: b.answer, status: "answered", answered_by_id: me });
+  if (a === "my-quizzes") return myQuizzes();
+  if ((a === "quizzes" || a === "papers") && third === "questions") {
+    if (!get) { chosenQuestions.set(a + id, b.ids); return {}; }
+    const sheet = byId(a === "papers" ? "exam_papers" : "quizzes", id)!;
+    return { sheet: dress(a === "papers" ? "exam_papers" : "quizzes")(sheet), chosen: questionsOf(a, id).map((q) => brief(q)), bank: rows("questions").filter((q) => q.subject_id === sheet.subject_id && (a === "papers" || q.kind === "multiple choice")).map((q) => brief(q)) };
+  }
+  if (a === "quizzes") {
+    const quiz = byId("quizzes", id)!;
+    if (third === "publish") return questionsOf(a, id).length ? edit("quizzes", id, { status: "published" }) : stop("Add at least one question first.", 422);
+    if (third === "results") return inSection(quiz.section_id).map((s, i) => { const all = questionsOf(a, id).reduce((n, q) => n + q.marks, 0), mine = s.id === CHILDREN[0] ? tries.get(id) : undefined, took = s.id === CHILDREN[0] ? !!mine?.done : i % 4 !== 3; return { id: s.id, name: s.full_name, number: s.admission_no, state: took ? "done" : "not taken", score: took ? mine?.score ?? Math.max(1, all - (i % 3)) : null, out_of: took ? all : null }; });
+    if (third === "start") { const x = tries.get(id) ?? { answers: {}, ends: Date.now() + quiz.minutes * 60_000, done: false, score: 0, out_of: 0 }; if (x.done) stop("You have already taken this quiz.", 409); tries.set(id, x); return { id, title: quiz.title, seconds_left: Math.max(0, Math.round((x.ends - Date.now()) / 1000)), answers: x.answers, questions: questionsOf(a, id).map((q) => brief(q, false)) }; }
+    const x = tries.get(id) ?? stop("Start the quiz first.", 409) as never as Try;
+    if (third === "answers") { x.answers = b.answers; if (b.finish) wrapUp(id, x); return { finished: x.done, score: x.score, out_of: x.out_of }; }
+    const closed = new Date().toISOString() >= quiz.closes_at;
+    return { title: quiz.title, score: x.score, out_of: x.out_of, closes_at: quiz.closes_at, closed, questions: closed ? questionsOf(a, id).map((q) => ({ ...brief(q), chosen: x.answers[q.id] ?? null })) : [] };
+  }
+  if (a === "assignments" && third === "copy") { const { id: _, ...old } = byId("assignments", id)!; return add("assignments", { ...old, section_id: b.section_id, due_at: b.due_at }); }
+  if (a === "syllabus") return syllabus(role);
+  if (a === "support") return support(role);
+  if (a === "cover") { if (get) return cover(p.get("day")!); if (b.staff_id) covers.set(`${b.slot_id}${b.date}`, b.staff_id); else covers.delete(`${b.slot_id}${b.date}`); return {}; }
+  if (a === "activities") {
+    const student = CHILDREN[0], kinds = { clubs: ["club_members", "club_id"], events: ["event_signups", "event_id"] } as const;
+    const view = (kind: "clubs" | "events") => (r: Row) => { const [list, key] = kinds[kind], in_ = rows(list).filter((x) => x[key] === r.id); return { ...dress(kind)(r), joined: in_.some((x) => x.student_id === student), members: in_.length, left: r.places ? Math.max(0, r.places - in_.length) : null }; };
+    if (get) return { clubs: rows("clubs").map(view("clubs")), events: rows("events").filter((e) => e.signup && e.starts_at > new Date().toISOString()).map(view("events")) };
+    const [list, key] = kinds[second as "clubs" | "events"], row = Number(third);
+    if (fourth === "join") add(list, { [key]: row, student_id: student }); else replace(list, rows(list).filter((x) => !(x[key] === row && x.student_id === student)));
+    return {};
+  }
+  if (a === "badges") return badges(id);
+  if (a === "reservations") return edit("book_reservations", id, { status: "cancelled" });
+  if (a === "planner") return planner();
+  if (a === "id-card") { const s = byId("students", CHILDREN[0])!; return { name: s.full_name, number: s.admission_no, section: label("sections", s.section_id), date_of_birth: s.date_of_birth, blood_group: s.blood_group, status: s.status, photo: chosen.get(role) ?? null, qr: fakeCode() }; }
+  return NEXT;
+}
 const csv = (key: string, found: Row[]) => { const f = fields[key], cell = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }; return [f.map((x) => x.name).join(","), ...found.map((r) => f.map((x) => cell(x.ref ? label(x.ref, r[x.name]) : r[x.name])).join(","))].join("\n"); };
 
 function answer(role: string, method: string, url: URL, b: Body): unknown {
   const path = url.pathname, p = url.searchParams, parts = path.slice(1).split("/"), id = Number(parts[1]);
   const is = (pattern: RegExp, m = "POST") => method === m && pattern.test(path);
+  const shared = parts[0] === "r" ? NEXT : classroom(role, method, path, p, b);
+  if (shared !== NEXT) return shared;
   if (parts[0] === "r") {
     const key = parts[1], row = Number(parts[2]);
     if (method === "GET") {
@@ -167,11 +299,13 @@ function answer(role: string, method: string, url: URL, b: Body): unknown {
       return { total: found.length, items: found.slice((page - 1) * size, page * size).map(dress(key)) };
     }
     if (parts[2] === "import") stop(NOT_HERE);
-    if (parts[3] === "approve" || parts[3] === "reject") return edit(key, row, { status: `${parts[3]}${parts[3] === "approve" ? "d" : "ed"}` });
+    if (parts[3] === "approve" || parts[3] === "reject") return edit(key, row, { status: parts[3] === "approve" && key === "certificate_requests" ? "issued" : `${parts[3]}${parts[3] === "approve" ? "d" : "ed"}` });
     if (method === "POST") {
       const defaults = Object.fromEntries(fields[key].map((f) => [f.name, f.default ?? null]));
       if (key === "announcements" && !b.publish_on) b = { ...b, publish_on: TODAY };
-      return add(key, { ...defaults, ...b, ...(key === "leave_requests" && role !== "school_admin" ? { staff_id: ME[role as keyof typeof ME] } : {}) });
+      const has = (f: string) => fields[key].some((x) => x.name === f), child = byId("students", CHILDREN[0])!;
+      if (key === "book_reservations") { const out = rows("loans").filter((l) => l.book_id === b.book_id && !l.returned_on).length; if (out < byId("books", b.book_id)!.copies) stop("A copy is on the shelf, so there is no need to reserve it.", 409); }
+      return add(key, { ...defaults, ...(has("created_by_id") ? { created_by_id: ID(role) } : {}), ...(role === "student" && has("student_id") ? { student_id: child.id } : {}), ...(key === "doubts" ? { section_id: child.section_id } : {}), ...(key === "achievements" && !b.awarded_on ? { awarded_on: TODAY } : {}), ...b, ...(key === "leave_requests" && role !== "school_admin" ? { staff_id: ME[role as keyof typeof ME] } : {}) });
     }
     if (method === "PATCH") return edit(key, row, b);
     if (method === "DELETE") return void replace(key, rows(key).filter((r) => r.id !== row));
@@ -180,7 +314,7 @@ function answer(role: string, method: string, url: URL, b: Body): unknown {
     case "meta": {
       const mine = roles[role], modules = source.modules.filter((m) => mine[m.key]).map((m) => ({ ...m, actions: mine[m.key].a, lists: m.lists.filter((l) => l.key in mine[m.key].l).map((l) => ({ ...l, write: mine[m.key].l[l.key] })) }));
       const photo = chosen.has(role) ? chosen.get(role) : portrait(ME[role as keyof typeof ME]);
-      return { user: { ...person(role), role, photo }, school: SCHOOL, schools: role === "super_admin" ? rows("schools").map((s) => ({ id: s.id, name: s.name })) : [], modules, today: TODAY, channels: { in_app: true, email: true, sms: false, whatsapp: false }, online_payments: false, unread: messages(role).filter((i) => !i.read).length };
+      return { user: { ...person(role), role, photo }, school: SCHOOL, schools: role === "super_admin" ? rows("schools").map((s) => ({ id: s.id, name: s.name })) : [], modules, today: TODAY, channels: { in_app: true, email: true, sms: false, whatsapp: false }, online_payments: false, unread: messages(role).filter((i) => !i.read).length, unread_chats: waitingChats(role) };
     }
     case "dashboard": return dashboard(role);
     case "portal": return portal(role);
@@ -196,7 +330,7 @@ function answer(role: string, method: string, url: URL, b: Body): unknown {
     case "attendance": {
       const kind = parts[1], date = p.get("date")!, section = Number(p.get("section_id")), hostel = Number(p.get("hostel_id"));
       const people = kind === "staff" ? rows("staff") : kind === "student" ? inSection(section) : rows("hostel_allocations").filter((a) => !a.end_date && (!hostel || byId("hostel_rooms", a.room_id)?.hostel_id === hostel)).map((a) => byId("students", a.student_id)!);
-      return people.map((x) => ({ id: x.id, name: x.full_name, number: x.admission_no ?? x.employee_no, status: statusOf(kind, x.id, date), note: null }));
+      return people.map((x) => ({ id: x.id, name: x.full_name, number: x.admission_no ?? x.employee_no, status: statusOf(kind, x.id, date), note: null, on_leave: kind === "student" && rows("student_leaves").some((l) => l.student_id === x.id && l.status === "approved" && l.start_date <= date && l.end_date >= date) }));
     }
     case "papers": { const paper = byId("exam_papers", id)!; return { paper: dress("exam_papers")(paper), students: inSection(paper.section_id).map((s) => ({ id: s.id, name: s.full_name, number: s.admission_no, ...markOf(paper, s.id) })) }; }
     case "auth": { const me = person(role); return { can_edit: ["school_admin", "super_admin"].includes(role), school: SCHOOL.name, member_since: `${day(-420)}T09:00:00Z`, last_login_at: new Date().toISOString(), username: me.username, full_name: me.name, email: `${me.username}@greenfield.example`, phone: null, email_verified: true, phone_verified: false, channels: { in_app: true, email: true, sms: false, whatsapp: false }, sessions: [{ id: 1, device: navigator.userAgent, ip: "10.0.0.12", last_seen_at: new Date().toISOString(), created_at: new Date().toISOString(), current: true }, { id: 2, device: "iPhone Safari/", ip: "10.0.0.31", last_seen_at: new Date(Date.now() - 26 * 3600_000).toISOString(), created_at: new Date().toISOString(), current: false }] }; }

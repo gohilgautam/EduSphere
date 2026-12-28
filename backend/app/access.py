@@ -1,4 +1,4 @@
-"""The 44 modules, each role's default permissions, and which records each role can reach."""
+"""The 56 modules, each role's default permissions, and which records each role can reach."""
 from dataclasses import dataclass
 
 from sqlalchemy import and_, exists, false, or_, select, union
@@ -33,7 +33,10 @@ _AREAS = {
         ("students", "Student profiles", "Update contact details and guardian relationships."),
         ("student_attendance", "Student attendance", "Mark absences, late arrivals and attendance."),
         ("promotion", "Promotion and transfer", "Move students while preserving their records."),
-        ("certificates", "ID cards and certificates", "Issue student IDs and enrollment certificates.")],
+        ("certificates", "ID cards and certificates", "Issue student IDs and enrollment certificates."),
+        ("student_leave", "Student leave", "Ask for days off and approve them."),
+        ("health", "Health records", "Keep allergies, medicines and emergency contacts at hand."),
+        ("behavior", "Behavior and badges", "Record praise and concerns and award badges.")],
     "Academic management": [
         ("classes", "Classes and sections", "Group students and assign class teachers."),
         ("subjects", "Subjects", "Assign subjects and teachers to each class."),
@@ -41,7 +44,11 @@ _AREAS = {
         ("homework", "Homework and assignments", "Set deadlines, collect work and give feedback."),
         ("online_learning", "Online learning", "Share lessons, study materials and class links."),
         ("examinations", "Examinations", "Set exam dates and record marks by subject."),
-        ("results", "Results and report cards", "Calculate grades and publish approved results.")],
+        ("results", "Results and report cards", "Calculate grades and publish approved results."),
+        ("lesson_plans", "Lesson planner", "Plan each week and follow syllabus progress."),
+        ("quizzes", "Quizzes and question bank", "Save questions, build papers and run quizzes that mark themselves."),
+        ("doubts", "Questions to teachers", "Students ask about a lesson and teachers answer."),
+        ("planner", "Study planner", "See homework, exams and personal tasks in one place.")],
     "Staff management": [
         ("staff", "Staff profiles", "Maintain staff details, positions and assignments."),
         ("staff_attendance", "Staff attendance", "Record workdays, absences and late arrivals."),
@@ -57,13 +64,18 @@ _AREAS = {
         ("transport", "Transport and GPS tracking", "Assign routes and drivers and track school buses."),
         ("hostel", "Hostel", "Allocate rooms and record resident attendance."),
         ("inventory", "Inventory and assets", "Track stock, equipment and assigned locations."),
-        ("visitors", "Visitor management", "Log visitors, hosts and arrival and departure times.")],
+        ("visitors", "Visitor management", "Log visitors, hosts and arrival and departure times."),
+        ("activities", "Clubs and activities", "Join clubs and sign up for events.")],
     "Communication and portals": [
         ("parent_portal", "Parent portal", "Check linked children's results, absences and fees."),
         ("student_portal", "Student portal", "View personal schedules, assignments and grades."),
         ("teacher_portal", "Teacher portal", "Manage assigned classes, attendance and marks."),
         ("notifications", "Notifications", "Send alerts by SMS, email or WhatsApp."),
-        ("events", "Events and announcements", "Publish notices and update the school calendar.")],
+        ("events", "Events and announcements", "Publish notices and update the school calendar."),
+        ("messages", "Messages", "Private messages between teachers and families."),
+        ("meetings", "Parent-teacher meetings", "Offer meeting times and book them."),
+        ("consent", "Consent forms", "Ask parents to approve trips and activities."),
+        ("helpdesk", "Complaints and suggestions", "Raise a concern and follow what happens.")],
     "Authentication and security": [
         ("login", "Login and logout", "Sign in and end the current session securely."),
         ("registration", "Registration and activation", "Activate an account after checking identity and role."),
@@ -85,6 +97,8 @@ PERSONAL = {"login", "password_recovery", "verification", "sessions"}
 PORTALS = {"parent_portal": "parent", "student_portal": "student", "teacher_portal": "teacher"}
 # Backups contain every school, so no school role can be granted them.
 PLATFORM_ONLY = {"backup"}
+# Private to the people in them, so administrators don't get them by default.
+PRIVATE = {"messages", "planner"}
 
 _ACADEMIC = ("classes", "subjects", "timetables", "homework", "online_learning")
 _STAFF_SELF = {"leave": "vc", "payroll": "v", "staff_attendance": "v", "events": "v", "notifications": "v"}
@@ -93,30 +107,40 @@ DEFAULTS: dict[str, dict[str, str]] = {
     "super_admin": {"school_profile": ALL, "users": ALL, "branches": ALL, "registration": ALL, "rbac": ALL,
                     "logs": "vx", "login_protection": "ve", "backup": ALL, "academic_years": "v",
                     "dashboard": "v"},
-    "school_admin": {k: ALL for k in MODULES if k not in PORTALS and k not in PERSONAL and k not in PLATFORM_ONLY},
+    "school_admin": {k: ALL for k in MODULES if k not in PORTALS and k not in PERSONAL and k not in PLATFORM_ONLY
+                     and k not in PRIVATE},
     "principal": {**{k: "vpx" for k in _ACADEMIC}, **_STAFF_SELF, "dashboard": "v", "academic_years": "v",
                   "branches": "v", "staff": "vpx", "staff_attendance": "vpx", "leave": "vcar", "admissions": "var",
                   "students": "vpx", "student_attendance": "vpx", "promotion": "v", "certificates": "vp",
-                  "examinations": "varpx", "results": "varpx", "events": "vced", "notifications": "vc"},
+                  "examinations": "varpx", "results": "varpx", "events": "vced", "notifications": "vc",
+                  "student_leave": "varpx", "health": "v", "behavior": "vcedpx", "lesson_plans": "vpx", "quizzes": "v",
+                  "doubts": "v", "activities": "vced", "meetings": "vced", "consent": "vcedx", "helpdesk": "vex"},
     "vice_principal": {**{k: "vcepx" for k in _ACADEMIC}, **_STAFF_SELF, "dashboard": "v", "academic_years": "v",
                        "staff": "v", "students": "vpx", "student_attendance": "vcepx", "promotion": "v",
-                       "examinations": "vcepx", "results": "vcepx", "events": "vce", "notifications": "vc"},
+                       "examinations": "vcepx", "results": "vcepx", "events": "vce", "notifications": "vc",
+                       "student_leave": "varpx", "health": "v", "behavior": "vcedpx", "lesson_plans": "vcepx",
+                       "quizzes": "vced", "doubts": "v", "activities": "vced", "meetings": "vced",
+                       "consent": "vcedx", "helpdesk": "ve"},
     "accountant": {**_STAFF_SELF, "dashboard": "v", "students": "v", "classes": "v", "staff": "v", "leave": "vc",
                    "fees": "vcedpxi", "payments": "vcepx", "ledger": "vcedpxi", "accounting": "vepx",
                    "payroll": "vcepx"},
     "teacher": {**_STAFF_SELF, "teacher_portal": "v", "students": "v", "classes": "v", "subjects": "v",
                 "timetables": "v", "student_attendance": "vce", "homework": "vced", "online_learning": "vced",
-                "examinations": "v", "results": "vcep"},
+                "examinations": "v", "results": "vcep", "student_leave": "var", "health": "v", "behavior": "vced",
+                "lesson_plans": "vced", "quizzes": "vced", "doubts": "ve", "activities": "v", "messages": "vc",
+                "meetings": "vced", "consent": "vced"},
     "receptionist": {**_STAFF_SELF, "admissions": "vcepx", "students": "v", "classes": "v", "visitors": "vcepx"},
     "librarian": {**_STAFF_SELF, "library": "vcedpxi", "students": "v", "staff": "v"},
     "transport_manager": {**_STAFF_SELF, "transport": "vcedpxi", "students": "v"},
     "hostel_warden": {**_STAFF_SELF, "hostel": "vcepx", "students": "v"},
     "parent": {"parent_portal": "v", "student_attendance": "v", "results": "vp", "fees": "v", "payments": "vcp",
                "timetables": "v", "homework": "v", "examinations": "v", "transport": "v", "events": "v",
-               "notifications": "v"},
+               "notifications": "v", "student_leave": "vcd", "health": "vce", "behavior": "v", "messages": "vc",
+               "meetings": "vc", "consent": "vc", "helpdesk": "vc"},
     "student": {"student_portal": "v", "student_attendance": "v", "results": "vp", "timetables": "v",
                 "homework": "v", "online_learning": "v", "examinations": "v", "library": "v", "events": "v",
-                "notifications": "v"},
+                "notifications": "v", "student_leave": "v", "behavior": "v", "certificates": "v", "quizzes": "v",
+                "doubts": "vc", "planner": "vced", "activities": "vc", "messages": "vc"},
 }
 
 # --- Record scope ---------------------------------------------------------------------------------
@@ -139,6 +163,19 @@ def taught_sections(ctx):
     return union(
         select(m.TeachingAssignment.section_id).where(m.TeachingAssignment.staff_id.in_(my_staff(ctx))),
         select(m.Section.id).where(m.Section.class_teacher_id.in_(my_staff(ctx))))
+
+
+def class_sections(ctx):
+    """Sections where this person is the class teacher."""
+    return select(m.Section.id).where(m.Section.class_teacher_id.in_(my_staff(ctx)))
+
+
+def children_teachers(ctx):
+    """Staff who teach the signed-in user's children."""
+    sections = my_student_sections(ctx)
+    return union(
+        select(m.TeachingAssignment.staff_id).where(m.TeachingAssignment.section_id.in_(sections)),
+        select(m.Section.class_teacher_id).where(m.Section.id.in_(sections), m.Section.class_teacher_id.is_not(None)))
 
 
 def taught_students(ctx):
@@ -185,6 +222,14 @@ def _by_section(ctx, M):
     return M.section_id.in_(my_student_sections(ctx))
 
 
+def _taught(ctx, M):
+    return M.student_id.in_(taught_students(ctx))
+
+
+def _mine(ctx, M):
+    return M.created_by_id == ctx.user.id
+
+
 # Families and teachers reach only what is listed here. Anything missing is hidden.
 FAMILY = {
     m.Student: lambda ctx, M: M.id.in_(my_students(ctx)),
@@ -196,7 +241,15 @@ FAMILY = {
     m.VehiclePosition: lambda ctx, M: M.vehicle_id.in_(
         select(m.Route.vehicle_id).where(FAMILY[m.Route](ctx, m.Route), m.Route.vehicle_id.is_not(None))),
     m.Exam: lambda ctx, M: M.id.in_(select(m.ExamPaper.exam_id).where(_by_section(ctx, m.ExamPaper))),
-    m.GradeBand: None, m.Book: None,
+    m.GradeBand: None, m.Book: None, m.Club: None,
+    m.StudentLeave: _by_student, m.HealthRecord: _by_student, m.Achievement: _by_student, m.ConsentReply: _by_student,
+    m.Doubt: _by_student, m.StudyTask: _by_student, m.BookReservation: _by_student, m.ClubMember: _by_student,
+    m.EventSignup: _by_student, m.CertificateRequest: _by_student, m.Complaint: _mine,
+    m.BehaviorNote: lambda ctx, M: and_(_by_student(ctx, M), M.shared),
+    m.Quiz: lambda ctx, M: and_(_by_section(ctx, M), M.status == "published"),
+    m.ConsentForm: lambda ctx, M: or_(M.section_id.is_(None), _by_section(ctx, M)),
+    m.MeetingSlot: lambda ctx, M: or_(_by_student(ctx, M), and_(
+        M.student_id.is_(None), M.date >= ctx.today, M.staff_id.in_(children_teachers(ctx)))),
 }
 TEACHER = {
     m.Student: lambda ctx, M: M.section_id.in_(taught_sections(ctx)),
@@ -209,6 +262,18 @@ TEACHER = {
     m.Submission: lambda ctx, M: M.assignment_id.in_(_homework(ctx)),
     m.Mark: lambda ctx, M: M.paper_id.in_(select(m.ExamPaper.id).where(teaches(ctx, m.ExamPaper))),
     m.SchoolClass: None, m.Subject: None, m.Room: None, m.Exam: None, m.GradeBand: None, m.Term: None,
+    m.Club: None, m.LessonPlan: teaches, m.Quiz: teaches, m.Doubt: teaches,
+    m.HealthRecord: _taught, m.BehaviorNote: _taught, m.Achievement: _taught, m.ReportRemark: _taught,
+    m.ConsentReply: _taught, m.EventSignup: _taught,
+    m.StudentLeave: lambda ctx, M: M.student_id.in_(
+        select(m.Student.id).where(m.Student.section_id.in_(class_sections(ctx)))),
+    m.ClubMember: lambda ctx, M: or_(_taught(ctx, M), M.club_id.in_(
+        select(m.Club.id).where(m.Club.staff_id.in_(my_staff(ctx))))),
+    m.ConsentForm: lambda ctx, M: or_(M.section_id.is_(None), M.section_id.in_(taught_sections(ctx))),
+    m.MeetingSlot: lambda ctx, M: M.staff_id.in_(my_staff(ctx)),
+    m.Substitution: lambda ctx, M: M.staff_id.in_(my_staff(ctx)),
+    m.Question: lambda ctx, M: M.subject_id.in_(
+        select(m.TeachingAssignment.subject_id).where(m.TeachingAssignment.staff_id.in_(my_staff(ctx)))),
 }
 WARDEN = {
     m.Hostel: lambda ctx, M: M.id.in_(my_hostels(ctx)),

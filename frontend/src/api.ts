@@ -14,7 +14,7 @@ export type Meta = {
   user: { id: number; name: string; username: string; role: string; photo?: string | null };
   school: { id: number; name: string; code: string; currency: string; timezone: string; logo_url?: string | null } | null;
   schools: { id: number; name: string }[];
-  modules: Module[]; today: string; channels: Record<string, boolean>; online_payments: boolean; unread: number;
+  modules: Module[]; today: string; channels: Record<string, boolean>; online_payments: boolean; unread: number; unread_chats?: number;
 };
 
 export class ApiError extends Error {

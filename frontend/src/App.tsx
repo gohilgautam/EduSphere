@@ -13,6 +13,7 @@ import { rememberSignIn } from "@/lib/tab";
 import { cn } from "@/lib/utils";
 import { Forgot, Register, Reset, SignIn } from "@/pages/Auth";
 import { PANELS } from "@/pages/panels";
+import { CheckId, FAMILY_HIDES, Progress, QuestionPaper } from "@/pages/classroom";
 import { PrintPage, ReportCard } from "@/pages/Print";
 
 const Landing = lazy(() => import("@/pages/Landing"));
@@ -49,18 +50,20 @@ export default function App() {
   return <MetaContext value={meta}><YearProvider><Shell><Routes>
     <Route path="/dashboard" element={<Dashboard />} /><Route path="/calendar" element={<Calendar />} /><Route path="/profile" element={<Profile />} /><Route path="/reports" element={<Reports />} /><Route path="/people/:kind/:id" element={<Person />} />
     <Route path="/m/:key" element={<ModulePage />} /><Route path="/print/:kind/:id" element={<PrintPage />} /><Route path="/report/:id" element={<ReportCard />} />
+    <Route path="/progress/:id" element={<Progress />} /><Route path="/question-paper/:id" element={<QuestionPaper />} /><Route path="/id/:code" element={<CheckId />} />
     <Route path="*" element={<Navigate to="/dashboard" replace />} /></Routes></Shell></YearProvider></MetaContext>;
 }
 
 function ModulePage() {
   const { key = "" } = useParams();
   const [params, setParams] = useSearchParams();
-  const { modules, school } = useMeta();
+  const { modules, school, user } = useMeta();
+  const family = user.role === "parent" || user.role === "student";
   if (HOME.has(key)) return <Navigate to="/dashboard" replace />;
   const module = modules.find((m) => m.key === key && !m.personal);
   if (!module) return <Empty icon={FileQuestion}>This page doesn't exist, or your role can't open it.</Empty>;
-  const panels = (PANELS[key] ?? []).filter((p) => !p.needs || module.actions.includes(p.needs)).map((p) => ({ id: p.name, name: p.name, first: p.first, body: <p.view /> }));
-  const lists = module.lists.filter((l) => l.tab).map((l) => ({ id: l.key, name: l.title, first: false, body: <RecordList key={`${l.key}-${school?.id}`} module={module} list={l} /> }));
+  const panels = (PANELS[key] ?? []).filter((p) => (!p.needs || module.actions.includes(p.needs)) && (!p.roles || p.roles.includes(user.role)) && !p.not?.includes(user.role)).map((p) => ({ id: p.name, name: p.name, first: p.first, body: <p.view /> }));
+  const lists = module.lists.filter((l) => l.tab && !(family && FAMILY_HIDES.has(l.key))).map((l) => ({ id: l.key, name: l.title, first: false, body: <RecordList key={`${l.key}-${school?.id}`} module={module} list={l} /> }));
   const tabs = [...panels.filter((p) => p.first), ...lists, ...panels.filter((p) => !p.first)];
   const tab = tabs.find((t) => t.id === params.get("tab")) ?? (params.get("new") ? tabs.find((t) => lists.includes(t as any)) : undefined) ?? tabs[0];
   return <>

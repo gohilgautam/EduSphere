@@ -650,6 +650,8 @@ class Event(InSchool, Base):
     location = s(120, False)
     description = text()
     audience = choice(*AUDIENCES, default="everyone")
+    signup = flag(help="Students can sign up")
+    places = num(False, minimum=1, help="For sign-up. Leave empty for no limit")
 
 
 class Notification(InSchool, Base):
@@ -670,6 +672,263 @@ class Delivery(InSchool, Base):
     status = choice("sent", "failed")
     error = s(300, False)
     read_at = moment(False)
+
+
+# --- Classroom and family life --------------------------------------------------------------------
+def child(target, req=True, **info):
+    """A link whose rows go when the record they belong to is deleted."""
+    return Column(ForeignKey(f"{target}.id", ondelete="CASCADE"), nullable=not req, index=True, info=info)
+
+
+def by():
+    """The account that made the record. A rule fills it in."""
+    return ref("users", False, readonly=True)
+
+
+class StudentLeave(InSchool, Base):
+    __tablename__ = "student_leaves"
+    student_id = ref("students", optional=True)
+    start_date = day()
+    end_date = day()
+    reason = text(True)
+    status = choice("pending", "approved", "rejected", default="pending", readonly=True)
+    created_by_id = by()
+
+
+class HealthRecord(InSchool, Base):
+    __tablename__ = "health_records"
+    student_id = Column(ForeignKey("students.id"), nullable=False, unique=True, info={"optional": True})
+    allergies = text()
+    conditions = text()
+    medicines = text()
+    emergency_name = s()
+    emergency_phone = s(20)
+    doctor = s(120, False)
+    doctor_phone = s(20, False)
+
+
+class BehaviorNote(InSchool, Base):
+    __tablename__ = "behavior_notes"
+    student_id = ref("students")
+    kind = choice("praise", "concern", default="praise")
+    note = text(True)
+    shared = flag(True, help="Families can read it")
+    created_by_id = by()
+
+
+class Achievement(InSchool, Base):
+    __tablename__ = "achievements"
+    __label__ = ("title",)
+    student_id = ref("students")
+    title = s(100)
+    kind = choice("attendance", "homework", "academics", "activities", "conduct", default="activities")
+    reason = s(300, False)
+    awarded_on = day(False)
+    created_by_id = by()
+
+
+class ChatMessage(InSchool, Base):
+    __tablename__ = "chat_messages"
+    sender_id = ref("users")
+    recipient_id = ref("users")
+    body = text(True)
+    read_at = moment(False)
+
+
+class MeetingSlot(InSchool, Base):
+    __tablename__ = "meeting_slots"
+    staff_id = ref("staff", readonly=True)
+    date = day()
+    start_time = Column(Time, nullable=False)
+    end_time = Column(Time, nullable=False)
+    place = s(120, False)
+    student_id = ref("students", False, readonly=True)
+    booked_by_id = by()
+    topic = s(300, False, readonly=True)
+    __table_args__ = (UniqueConstraint("staff_id", "date", "start_time"),)
+
+
+class ConsentForm(InSchool, Base):
+    __tablename__ = "consent_forms"
+    __label__ = ("title",)
+    title = s(200)
+    details = text(True)
+    section_id = ref("sections", False, help="Leave empty for the whole school")
+    due_on = day()
+    created_by_id = by()
+
+
+class ConsentReply(InSchool, Base):
+    __tablename__ = "consent_replies"
+    form_id = child("consent_forms")
+    student_id = ref("students")
+    answer = choice("agreed", "declined")
+    signed_name = s()
+    created_by_id = by()
+    __table_args__ = (UniqueConstraint("form_id", "student_id"),)
+
+
+class Complaint(InSchool, Base):
+    __tablename__ = "complaints"
+    __label__ = ("subject",)
+    kind = choice("complaint", "suggestion", default="complaint")
+    subject = s(200)
+    details = text(True)
+    status = choice("open", "in progress", "resolved", default="open", readonly=True)
+    reply = text(readonly=True)
+    created_by_id = by()
+
+
+class LessonPlan(InSchool, Base):
+    __tablename__ = "lesson_plans"
+    __label__ = ("topic",)
+    topic = s(200)
+    section_id = ref("sections")
+    subject_id = ref("subjects")
+    week_start = day(help="Any day in the week you plan to teach it")
+    status = choice("planned", "in progress", "completed", default="planned")
+    objectives = text()
+    activities = text()
+    created_by_id = by()
+
+
+class Question(InSchool, Base):
+    __tablename__ = "questions"
+    __label__ = ("question",)
+    question = text(True)
+    subject_id = ref("subjects")
+    kind = choice("multiple choice", "written", default="multiple choice")
+    option_a = s(300, False)
+    option_b = s(300, False)
+    option_c = s(300, False)
+    option_d = s(300, False)
+    answer = choice("a", "b", "c", "d", req=False, help="The right option, for multiple choice")
+    marks = num(default=1, minimum=1)
+    topic = s(100, False)
+    difficulty = choice("easy", "medium", "hard", default="medium")
+    created_by_id = by()
+
+
+class Quiz(InSchool, Base):
+    __tablename__ = "quizzes"
+    __label__ = ("title",)
+    title = s(200)
+    section_id = ref("sections")
+    subject_id = ref("subjects")
+    minutes = num(default=15, minimum=1, help="Time each student gets")
+    opens_at = moment()
+    closes_at = moment()
+    status = choice("draft", "published", default="draft", readonly=True)
+    created_by_id = by()
+
+
+class QuizQuestion(InSchool, Base):
+    __tablename__ = "quiz_questions"
+    quiz_id = child("quizzes")
+    question_id = ref("questions")
+    position = num()
+    __table_args__ = (UniqueConstraint("quiz_id", "question_id"),)
+
+
+class QuizAttempt(InSchool, Base):
+    __tablename__ = "quiz_attempts"
+    quiz_id = ref("quizzes")
+    student_id = ref("students")
+    started_at = moment()
+    submitted_at = moment(False)
+    answers = Column(JSON, nullable=False, default=dict)
+    score = num(False)
+    out_of = num(False)
+    __table_args__ = (UniqueConstraint("quiz_id", "student_id"),)
+
+
+class PaperQuestion(InSchool, Base):
+    __tablename__ = "paper_questions"
+    paper_id = child("exam_papers")
+    question_id = ref("questions")
+    position = num()
+    __table_args__ = (UniqueConstraint("paper_id", "question_id"),)
+
+
+class Substitution(InSchool, Base):
+    __tablename__ = "substitutions"
+    slot_id = child("timetable_slots")
+    date = day()
+    staff_id = ref("staff")
+    __table_args__ = (UniqueConstraint("slot_id", "date"),)
+
+
+class ReportRemark(InSchool, Base):
+    __tablename__ = "report_remarks"
+    student_id = ref("students")
+    exam_id = ref("exams")
+    remark = text(True)
+    created_by_id = by()
+    __table_args__ = (UniqueConstraint("student_id", "exam_id", "created_by_id"),)
+
+
+class Doubt(InSchool, Base):
+    __tablename__ = "doubts"
+    __label__ = ("question",)
+    question = text(True)
+    subject_id = ref("subjects")
+    lesson_id = child("lessons", False)
+    student_id = ref("students", readonly=True)
+    section_id = ref("sections", readonly=True)
+    status = choice("open", "answered", default="open", readonly=True)
+    answer = text(readonly=True)
+    answered_by_id = by()
+
+
+class StudyTask(InSchool, Base):
+    __tablename__ = "study_tasks"
+    __label__ = ("title",)
+    title = s(200)
+    due_on = day()
+    remind_on = day(False, help="Shown under the bell from this day. Without one, from the day before")
+    notes = text()
+    done = flag()
+    student_id = ref("students", readonly=True)
+
+
+class BookReservation(InSchool, Base):
+    __tablename__ = "book_reservations"
+    book_id = child("books")
+    student_id = ref("students", optional=True)
+    status = choice("waiting", "ready", "collected", "cancelled", default="waiting", readonly=True)
+
+
+class Club(InSchool, Base):
+    __tablename__ = "clubs"
+    name = s()
+    about = text()
+    staff_id = ref("staff", False, help="Who runs it")
+    meets = s(120, False, help="For example, Fridays at 3:00 PM")
+    places = num(False, minimum=1, help="Leave empty for no limit")
+    is_open = flag(True, help="Students can join")
+
+
+class ClubMember(InSchool, Base):
+    __tablename__ = "club_members"
+    club_id = child("clubs")
+    student_id = ref("students")
+    __table_args__ = (UniqueConstraint("club_id", "student_id"),)
+
+
+class EventSignup(InSchool, Base):
+    __tablename__ = "event_signups"
+    event_id = child("events")
+    student_id = ref("students")
+    __table_args__ = (UniqueConstraint("event_id", "student_id"),)
+
+
+class CertificateRequest(InSchool, Base):
+    __tablename__ = "certificate_requests"
+    student_id = ref("students", optional=True)
+    kind = choice("id card", "enrollment certificate", "transfer certificate", "character certificate")
+    reason = s(300, False)
+    status = choice("pending", "issued", "rejected", default="pending", readonly=True)
+    certificate_id = Column(ForeignKey("certificates.id", ondelete="SET NULL"), index=True, info={"readonly": True})
 
 
 # --- Security -------------------------------------------------------------------------------------

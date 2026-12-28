@@ -11,8 +11,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { locale, t } from "@/i18n";
 import { labelOf, title, useMeta, useRows, useRun, useYear } from "@/lib/core";
 import { ICONS } from "@/lib/catalog";
+import { cn } from "@/lib/utils";
 import { Choice, DatePicker, Picker, singular, SmartForm, useEditable, type FormField } from "./form";
 import { Act, Avatar, Empty, Facts, Hint, Loading, Modal, Records, Value, type Column } from "./kit";
+import { ChooseQuestions, FormReplies, QuizScores } from "@/pages/classroom";
 import { MarkSheet, payOnline } from "@/pages/panels";
 
 type Ask = { heading: string; submit: string; fields: FormField[]; send: (v: any) => Promise<unknown>; done: string | ((r: any) => string) };
@@ -25,7 +27,7 @@ const PAY: FormField[] = [
 ];
 
 /** Workflow steps that apply to one record. */
-function useSteps(module: Module, ask: (a: Ask) => void, show: (heading: string, body: ReactNode) => void) {
+function useSteps(module: Module, ask: (a: Ask) => void, show: (heading: string, body: ReactNode) => void, close: () => void) {
   const { user, online_payments, modules } = useMeta();
   const run = useRun();
   const go = useNavigate();
@@ -62,9 +64,12 @@ function useSteps(module: Module, ask: (a: Ask) => void, show: (heading: string,
       case "students": add(can("view", "results"), { label: "Report card", act: () => go(`/report/${r.id}`) }); break;
       case "exam_papers":
         add(!family && (can("edit", "results") || can("approve")), { label: "Marks", act: () => show(r.title, <MarkSheet paperId={r.id} />) });
+        add(!family && can("create", "quizzes"), { label: "Questions", act: () => show(r.title, <ChooseQuestions kind="papers" id={r.id} done={close} />) });
         add(can("approve", "results") && r.status === "approved", post("Publish", `/papers/${r.id}/publish`, "Results published"));
         break;
       case "assignments":
+        add(!family && can("create"), { label: "Use again", act: () => ask({ heading: r.title, submit: "Set homework", done: "Homework set", send: (v) => api.post(`/assignments/${r.id}/copy`, v),
+          fields: [{ name: "section_id", label: "Section", type: "ref", ref: "sections", required: true }, { name: "due_at", label: "Due at", type: "datetime", required: true }] }) });
         add(user.role === "student", { label: "Hand in", act: () => ask({ heading: r.title, submit: "Hand in", done: "Work handed in",
           fields: [{ name: "answer", label: "Answer", type: "text" }, { name: "file_id", label: "File", type: "file" }], send: (v) => api.post(`/assignments/${r.id}/submit`, v) }) });
         break;
@@ -94,6 +99,23 @@ function useSteps(module: Module, ask: (a: Ask) => void, show: (heading: string,
       case "loans":
         add(can("edit") && !r.returned_on, post("Return book", `/loans/${r.id}/return`, (x) => x.fine ? `Returned ${x.days_late} days late. Fine: ${x.fine}` : "Book returned"));
         break;
+      case "books": add(user.role === "student", post("Reserve", "/r/book_reservations", "Reserved. You'll get a message when it is ready", { book_id: r.id })); break;
+      case "book_reservations": add(["waiting", "ready"].includes(r.status) && (user.role === "student" || can("edit")), post("Cancel reservation", `/reservations/${r.id}/cancel`, "Reservation cancelled")); break;
+      case "meeting_slots": add(!family && can("edit") && r.student_id, post("Cancel booking", `/meetings/${r.id}/cancel`, "Booking cancelled")); break;
+      case "consent_forms": add(!family, { label: "Replies", act: () => show(r.title, <FormReplies id={r.id} />) }); break;
+      case "complaints":
+        add(!family && can("edit"), { label: "Reply", act: () => ask({ heading: r.subject, submit: "Send reply", done: "Reply sent", send: (v) => api.post(`/complaints/${r.id}/answer`, v),
+          fields: [{ name: "status", label: "Status", type: "choice", choices: ["open", "in progress", "resolved"], required: true, default: r.status }, { name: "reply", label: "Reply", type: "text", default: r.reply }] }) });
+        break;
+      case "doubts":
+        add(!family && can("edit"), { label: "Answer", act: () => ask({ heading: r.question, submit: "Send answer", done: "Answer sent", send: (v) => api.post(`/doubts/${r.id}/answer`, v),
+          fields: [{ name: "answer", label: "Answer", type: "text", required: true, default: r.answer }] }) });
+        break;
+      case "quizzes":
+        add(r.status === "draft" && can("create"), { label: "Questions", act: () => show(r.title, <ChooseQuestions kind="quizzes" id={r.id} done={close} />) });
+        add(r.status === "draft" && can("edit"), post("Publish", `/quizzes/${r.id}/publish`, "Quiz published"));
+        add(r.status === "published", { label: "Results", act: () => show(r.title, <QuizScores id={r.id} />) });
+        break;
       case "visitors": add(can("edit") && !r.departed_at, post("Sign out visitor", `/visitors/${r.id}/sign-out`, "Visitor signed out")); break;
       case "hostel_allocations": add(can("edit") && !r.end_date, post("End stay", `/hostel-allocations/${r.id}/end`, "Stay ended")); break;
     }
@@ -105,8 +127,10 @@ const WHEN: Field = { name: "created_at", label: "When", type: "datetime", requi
 
 /** Lists of people show a face or initials beside the name, which comes first. */
 const NAMES: Record<string, string> = { students: "full_name", staff: "full_name", users: "full_name", applications: "applicant_name", guardians: "name", drivers: "name", visitors: "name" };
+/** Lists whose main text is long, so it comes first and is cut short. */
+const MAIN: Record<string, string> = { questions: "question", doubts: "question", behavior_notes: "note", report_remarks: "remark" };
 /** Lists that describe lasting things, so the chosen academic year doesn't apply. */
-const LASTING = new Set(["students", "staff", "users", "guardians", "drivers", "applications", "academic_years", "terms", "assets", "leave_balances", "certificates"]);
+const LASTING = new Set(["students", "staff", "users", "guardians", "drivers", "applications", "academic_years", "terms", "assets", "leave_balances", "certificates", "questions", "clubs", "health_records"]);
 
 /** Search, filters, sorting, pages, import and export for any list the server describes. */
 export function RecordList({ module, list }: { module: Module; list: List }) {
@@ -126,7 +150,7 @@ export function RecordList({ module, list }: { module: Module; list: List }) {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [shown, setShown] = useState<{ heading: string; body: ReactNode } | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  const steps = useSteps(module, setAsk, (heading, body) => setShown({ heading, body }));
+  const steps = useSteps(module, setAsk, (heading, body) => setShown({ heading, body }), () => setShown(null));
   const q = useDeferredValue(search);
   const { year, past, choose } = useYear();
   const go = useNavigate();
@@ -139,7 +163,7 @@ export function RecordList({ module, list }: { module: Module; list: List }) {
   const can = (a: string) => module.actions.includes(a);
   const write = (letter: string, action: string) => list.write.includes(letter) && can(action);
   const needsSchool = schools.length > 0 && !school && list.key !== "schools" && list.key !== "users";
-  const canAdd = write("c", "create") && !needsSchool;
+  const canAdd = list.write.includes("c") && !needsSchool;
   const adding = form === "new" || (canAdd && url.get("new") === "1" && form === null);
   const closeForm = () => { setForm(null); if (url.has("new")) { url.delete("new"); setUrl(url, { replace: true }); } };
   const editable = useEditable(list, form && form !== "new" ? form : undefined);
@@ -152,9 +176,9 @@ export function RecordList({ module, list }: { module: Module; list: List }) {
     { name: "school_code", label: "School code", type: "choice", required: true, choices: openSchools.map((s) => s.code), names: Object.fromEntries(openSchools.map((s) => [s.code, `${s.code} (${s.name})`])), clears: ["branch_id"],
       default: school?.code ?? (openSchools.length === 1 ? openSchools[0].code : null), help: "The account will belong to this school." } as FormField,
     ...editable.map((f) => (f.name === "branch_id" ? { ...f, school: (v: Record<string, any>) => schoolId(v.school_code) } : f))] }] : undefined;
-  const byName = (f: Field) => (f.name === NAMES[list.key] ? 0 : 1);
+  const byName = (f: Field) => (f.name === (NAMES[list.key] ?? MAIN[list.key]) ? 0 : 1);
   const view = (r: Row) => (list.key === "students" || list.key === "staff" ? go(`/people/${list.key}/${r.id}`) : setOpen(r));
-  const possible = [...[...list.fields].sort((a, b) => byName(a) - byName(b)).filter((f) => f.type !== "text" && f.type !== "json").slice(0, 7).map((f) => ({ ...f, label: labelOf(f) })), ...(list.key === "audit_logs" ? [WHEN] : [])];
+  const possible = [...[...list.fields].sort((a, b) => byName(a) - byName(b)).filter((f) => (f.type !== "text" || f.name === MAIN[list.key]) && f.type !== "json" && !f.name.startsWith("option_")).slice(0, 7).map((f) => ({ ...f, label: labelOf(f) })), ...(list.key === "audit_logs" ? [WHEN] : [])];
   const choices = list.fields.filter((f) => f.type === "choice"), more = list.fields.filter((f) => f.type === "ref" && ["sections", "classes", "subjects", "branches", "staff", "exams", "routes", "hostel_rooms", "items", "books"].includes(f.ref!));
   const extra = [...more.map((f) => f.name), ...(dated ? [`${dated.name}__from`, `${dated.name}__to`] : [])].filter((n) => filters[n]).length;
   const setFilter = (name: string, v: string) => change(() => setFilters((x) => ({ ...x, [name]: v })));
@@ -175,7 +199,7 @@ export function RecordList({ module, list }: { module: Module; list: List }) {
       return {
         label: f.label, num,
         head: <button type="button" onClick={() => flip(f.name)} className="-mx-1 inline-flex items-center gap-1 rounded px-1 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">{f.label}<Arrow className="size-3.5 opacity-50" aria-hidden /><span className="sr-only">{sort === f.name ? "sorted ascending" : sort === `-${f.name}` ? "sorted descending" : "sort"}</span></button>,
-        cell: (r) => i === 0 ? <button type="button" className="group inline-flex items-center gap-3 rounded text-left font-medium text-link focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" onClick={() => view(r)}>{NAMES[list.key] && <Avatar name={String(r[f.name])} photo={r._photo} />}<span className="group-hover:underline"><Value field={f.type === "file" ? { ...f, type: "string" } : f} row={r} /></span></button> : <Value field={f} row={r} />,
+        cell: (r) => i === 0 ? <button type="button" className="group inline-flex items-center gap-3 rounded text-left font-medium text-link focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" onClick={() => view(r)}>{NAMES[list.key] && <Avatar name={String(r[f.name])} photo={r._photo} />}<span className={cn("group-hover:underline", f.name === MAIN[list.key] && "line-clamp-2 max-w-md whitespace-normal")}><Value field={f.type === "file" ? { ...f, type: "string" } : f} row={r} /></span></button> : <Value field={f} row={r} />,
       };
     }),
     { label: "Actions", actions: true, cell: (r) => {
@@ -249,7 +273,7 @@ export function RecordList({ module, list }: { module: Module; list: List }) {
         <footer className="flex justify-end gap-2"><Button variant="outline" onClick={() => setRemoving(null)}>Keep it</Button>
           <Act variant="destructive" onClick={async () => { await run(() => api.del(`/r/${list.key}/${removing.id}`), "Deleted"); setRemoving(null); }}>Delete</Act></footer></Modal>}
       {ask && <Modal heading={ask.heading} onClose={() => setAsk(null)}><SmartForm fields={ask.fields} submit={ask.submit} onSubmit={async (v) => { if (await run(() => ask.send(v), ask.done)) setAsk(null); }} /></Modal>}
-      {shown && <Modal heading={shown.heading} wide={list.key === "exam_papers"} onClose={() => setShown(null)}>{shown.body}</Modal>}
+      {shown && <Modal heading={shown.heading} wide={["exam_papers", "quizzes", "consent_forms"].includes(list.key)} onClose={() => setShown(null)}>{shown.body}</Modal>}
     </>
   );
 }

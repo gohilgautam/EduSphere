@@ -21,8 +21,9 @@ from .config import get_settings
 from .crud import field_specs, label, with_labels
 from .db import Session, SessionLocal, get_db
 from .messaging import try_send
+from .notices import parents_of, tell
 from .pictures import photos
-from .resources import RESOURCES, _user, settle, visible
+from .resources import RESOURCES, _user, may_add, offer_copies, settle, visible
 from .security import Ctx, get_ctx, hash_password
 
 router = APIRouter()
@@ -39,7 +40,7 @@ def meta(ctx: Ctx = User):
         actions = [name for name in LETTER if ctx.can(mod.key, name)] if mod.key not in PERSONAL else ["view"]
         if "view" not in actions:
             continue
-        lists = [{"key": r.key, "title": r.title, "tab": r.tab, "write": r.write if ctx.can(mod.key, r.create_needs) else r.write.replace("c", ""),
+        lists = [{"key": r.key, "title": r.title, "tab": r.tab, "write": r.write if may_add(ctx, r) else r.write.replace("c", ""),
                   "search": bool(r.search),
                   "approval": r.approval.waiting if r.approval else None, "fields": field_specs(r.model)}
                  for r in RESOURCES.values() if r.module == mod.key and visible(ctx, r)]
@@ -55,6 +56,8 @@ def meta(ctx: Ctx = User):
                      "photo": photos(ctx.db, [ctx.user.id]).get(ctx.user.id)},
             "school": school, "schools": schools, "modules": modules, "today": ctx.today,
             "channels": cfg.channels, "online_payments": bool(cfg.razorpay_key_id and cfg.razorpay_key_secret),
+            "unread_chats": ctx.db.scalar(select(func.count()).where(m.ChatMessage.recipient_id == ctx.user.id,
+                                                                     m.ChatMessage.read_at.is_(None))),
             "unread": ctx.db.scalar(select(func.count()).where(m.Delivery.user_id == ctx.user.id,
                                                                m.Delivery.read_at.is_(None)))}
 
@@ -408,9 +411,12 @@ def roll(kind: Kind, date: date, section_id: int | None = None, hostel_id: int |
     people = _people(ctx, kind, section_id, hostel_id)
     marked = {getattr(r, key): r for r in ctx.db.scalars(
         select(Row).where(Row.date == date, getattr(Row, key).in_([p.id for p in people])))}
+    L = m.StudentLeave
+    away = set() if kind == "staff" else set(ctx.db.scalars(select(L.student_id).where(
+        L.student_id.in_([p.id for p in people]), L.status == "approved", L.start_date <= date, L.end_date >= date)))
     return [{"id": p.id, "name": p.full_name, "number": getattr(p, "admission_no", None) or p.employee_no,
              "status": marked[p.id].status if p.id in marked else None,
-             "note": marked[p.id].note if p.id in marked else None} for p in people]
+             "note": marked[p.id].note if p.id in marked else None, "on_leave": p.id in away} for p in people]
 
 
 class RollEntry(BaseModel):
@@ -427,7 +433,7 @@ class Roll(BaseModel):
 
 
 @router.put("/attendance/{kind}", tags=["attendance"])
-def save_roll(kind: Kind, body: Roll, ctx: Ctx = User):
+def save_roll(kind: Kind, body: Roll, tasks: BackgroundTasks, ctx: Ctx = User):
     module, Row, _, key = ROLLS[kind]
     ctx.need(module, "create")
     ctx.need_school()
@@ -441,19 +447,43 @@ def save_roll(kind: Kind, body: Roll, ctx: Ctx = User):
         raise HTTPException(422, f"Status must be one of: {', '.join(choices)}.")
     marked = {getattr(r, key): r for r in ctx.db.scalars(
         select(Row).where(Row.date == body.date, getattr(Row, key).in_([e.id for e in body.entries])))}
-    changes = {}
+    changes, alerts = {}, []
     for e in body.entries:
         row = marked.get(e.id)
+        before = row.status if row else None
+        if e.status != before and (e.status in ("absent", "late") or before == "absent"):
+            alerts.append((e.id, e.status))
         if row is None:
             ctx.db.add(Row(school_id=ctx.school_id, date=body.date, status=e.status, note=e.note, **{key: e.id}))
         elif (row.status, row.note) != (e.status, e.note):
             ctx.need(module, "edit")
             changes[str(e.id)] = [row.status, e.status]
             row.status, row.note = e.status, e.note
+    emails = _tell_parents(ctx, alerts) if kind == "student" and body.date == ctx.today else []
     ctx.log("attendance", Row.__tablename__, None, {"date": str(body.date), "marked": len(body.entries),
                                                     "changed": changes})
     ctx.db.commit()
+    for message in emails:
+        tasks.add_task(try_send, "email", *message)
     return {"saved": len(body.entries)}
+
+
+def _tell_parents(ctx, alerts) -> list[tuple[str, str, str]]:
+    """Tell parents about today's absences and late arrivals. Returns the emails to send after saving."""
+    emails, by_email = [], get_settings().channels["email"]
+    for student_id, status in alerts:
+        name = ctx.db.get(m.Student, student_id).full_name
+        title = f"{name} was marked {status} today"
+        body = f"{ctx.school.name}, {ctx.today:%d %B %Y}."
+        if status == "absent":
+            body += " If you didn't expect this, contact the school."
+        ids = tell(ctx.db, ctx.school_id, parents_of(ctx.db, student_id), title, body)
+        if by_email and ids:
+            # Only confirmed addresses: this is about a child.
+            emails += [(address, title, body) for address in ctx.db.scalars(
+                select(m.User.email).where(m.User.id.in_(ids), m.User.email.is_not(None),
+                                           m.User.email_verified_at.is_not(None)))]
+    return emails
 
 
 # --- Exams and results ----------------------------------------------------------------------------
@@ -564,6 +594,11 @@ def report_card(student_id: int, exam_id: int | None = None, ctx: Ctx = User):
         pct = round(100 * total / out_of, 1)
         e |= {"total": total, "out_of": out_of, "percent": pct, "grade": grade(pct),
               "passed": all(x["passed"] for x in e["subjects"])}
+    R = m.ReportRemark
+    for exam_id_, remark, name in ctx.db.execute(select(R.exam_id, R.remark, m.User.full_name).join(
+            m.User, m.User.id == R.created_by_id).where(R.student_id == st.id).order_by(R.id)):
+        if exam_id_ in exams:
+            exams[exam_id_].setdefault("remarks", []).append({"by": name, "text": remark})
     section = ctx.db.get(m.Section, st.section_id) if st.section_id else None
     return {"student": {"id": st.id, "name": st.full_name, "number": st.admission_no,
                         "section": section.name if section else None},
@@ -883,6 +918,8 @@ def return_book(loan_id: int, ctx: Ctx = User):
         raise HTTPException(409, "This book has already been returned.")
     late = max((ctx.today - loan.due_on).days, 0)
     loan.returned_on, loan.fine = ctx.today, late * ctx.db.get(m.School, loan.school_id).library_fine_per_day
+    ctx.db.flush()
+    offer_copies(ctx.db, ctx.db.scalar(select(m.Book).where(m.Book.id == loan.book_id).with_for_update()))
     ctx.log("return book", "loans", loan.id, {"days_late": late})
     ctx.db.commit()
     return {"days_late": late, "fine": float(loan.fine)}
@@ -1031,6 +1068,9 @@ def portal(ctx: Ctx = User):
     if ctx.role == "teacher":
         today = ctx.db.scalars(select(T).where(T.staff_id.in_(my_staff(ctx)), T.weekday == day)
                                .order_by(T.start_time)).all()
+        Sub = m.Substitution
+        cover = ctx.db.scalars(select(T).join(Sub, Sub.slot_id == T.id).where(
+            Sub.staff_id.in_(my_staff(ctx)), Sub.date == ctx.today).order_by(T.start_time)).all()
         sections = ctx.db.scalars(select(m.Section).where(m.Section.id.in_(taught_sections(ctx)))
                                   .order_by(m.Section.name)).all()
         papers = ctx.db.scalars(scoped(ctx, m.ExamPaper).where(m.ExamPaper.status.in_(("draft", "rejected")))
@@ -1040,7 +1080,7 @@ def portal(ctx: Ctx = User):
         marked = set(ctx.db.scalars(select(m.Student.section_id).join(
             m.StudentAttendance, m.StudentAttendance.student_id == m.Student.id).where(
             m.StudentAttendance.date == ctx.today)))
-        return {"day": day, "today": with_labels(ctx.db, today), "papers": with_labels(ctx.db, papers),
+        return {"day": day, "today": with_labels(ctx.db, today), "cover": with_labels(ctx.db, cover), "papers": with_labels(ctx.db, papers),
                 "to_grade": with_labels(ctx.db, work),
                 "sections": [{"id": x.id, "name": x.name, "marked": x.id in marked} for x in sections]}
     if ctx.role not in ("student", "parent"):

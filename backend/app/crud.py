@@ -324,6 +324,8 @@ def delete_row(row_id: int, found=Depends(_res)):
         raise HTTPException(409, f"This record is {row.status}, so it can't be deleted.")
     if isinstance(row, m.Loan) and row.returned_on is None:
         raise HTTPException(409, "Return the book before deleting this loan.")
+    for rule in res.before_delete:
+        rule(ctx, row, {})
     ctx.log("delete", res.key, row.id, {k: [_jsonable(v), None] for k, v in as_dict(row).items()})
     ctx.db.delete(row)
     ctx.db.commit()
