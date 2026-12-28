@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "@/api";
 import campus from "@/assets/photos/campus.jpg";
-import { SmartForm, type FormField } from "@/app/form";
+import { PictureButton, SmartForm, type FormField } from "@/app/form";
 import { Act, Avatar, Facts, Grid, Hint, Line, Load, Modal, PageHeader, Panel, Rows, Status } from "@/app/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +20,16 @@ const device = (ua: string) => {
   const os = /Windows/.test(ua) ? "Windows" : /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Mac OS/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "unknown device";
   return `${browser} on ${os}`;
 };
+
+/** Everyone can change their picture. It's saved straight away. */
+function EditPicture({ name }: { name: string }) {
+  const { user } = useMeta();
+  const run = useRun();
+  return <div className="flex flex-wrap items-center gap-4"><Avatar name={name} photo={user.photo} className="size-20 text-2xl" />
+    <div className="grid gap-2"><div className="flex flex-wrap gap-2"><PictureButton path="/auth/photo" size={400} square done="Profile picture changed">{user.photo ? "Change picture" : "Upload picture"}</PictureButton>
+      {user.photo && <Act variant="ghost" onClick={() => run(() => api.del("/auth/photo"), "Profile picture removed")}>Remove</Act>}</div>
+      <p className="text-xs text-muted-foreground">PNG, JPEG or WebP. Saved as soon as you choose it.</p></div></div>;
+}
 
 function EditProfile({ account, onDone }: { account: any; onDone: () => void }) {
   const run = useRun();
@@ -60,16 +70,16 @@ export default function Profile() {
     <Load<any> path="/auth/account">{(a) => <>
       {tab === "details" && <Panel className="max-w-3xl overflow-hidden p-0"><img src={campus} alt="" className="h-28 w-full object-cover object-[50%_40%]" /><div className="px-6 pb-6"><div className="mb-5 flex flex-wrap items-end gap-4 pt-3">
         <Avatar name={a.full_name} photo={user.photo} className="relative -mt-12 size-20 border-4 border-card bg-card text-2xl" />
-        <div className="flex-1"><h2 className="text-xl font-bold">{a.full_name}</h2><p className="text-muted-foreground">{[title(user.role), a.school].filter(Boolean).join(", ")}</p></div>{a.can_edit && <Button onClick={() => setEditing(true)}><Pencil />Edit profile</Button>}</div>
+        <div className="flex-1"><h2 className="text-xl font-bold">{a.full_name}</h2><p className="text-muted-foreground">{[title(user.role), a.school].filter(Boolean).join(", ")}</p></div><Button onClick={() => setEditing(true)}><Pencil />Edit profile</Button></div>
         <Facts items={[["Username", a.username], ["Email", contact(a.email, a.email_verified, "email", a.channels.email)], ["Phone", contact(a.phone, a.phone_verified, "sms", a.channels.sms)], ["Last sign-in", a.last_login_at ? showTime(a.last_login_at) : "–"], ["Account created", showDate(a.member_since)]]} />
-        {!a.can_edit && <p className="mt-4 text-sm text-muted-foreground">To change these details, ask the school office.</p>}</div></Panel>}
+        {!a.can_edit && <p className="mt-4 text-sm text-muted-foreground">You can change your picture. To change the other details, ask the school office.</p>}</div></Panel>}
       {tab === "security" && <Grid><Panel heading="Signed-in devices"><Rows>{a.sessions.map((s: any) => <Line key={s.id} icon={/Android|iPhone/.test(s.device) ? Smartphone : Laptop} main={device(s.device)} sub={`${s.ip}, last used ${showTime(s.last_seen_at)}`}>
         {s.current ? <Status value="active">This device</Status> : <Act size="sm" variant="outline" onClick={() => run(() => api.del(`/auth/sessions/${s.id}`), "Signed out on that device")}>Sign out</Act>}</Line>)}</Rows></Panel>
         <Panel heading="Change password"><SmartForm key={n} submit="Change password" fields={PASSWORD} onSubmit={async (v) => { if (await run(() => api.post("/auth/password", v), "Password changed")) setN(n + 1); }} /></Panel></Grid>}
       {tab === "display" && <Panel className="max-w-2xl" heading="Display"><Hint>These settings apply to this browser.</Hint>
         <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-3">{THEMES.map(([id, name, Icon]) => <label key={id} className={cn("grid cursor-pointer justify-items-center gap-2 rounded-xl border p-4 text-center text-sm font-medium has-focus-visible:ring-3 has-focus-visible:ring-ring/50", theme === id ? "border-primary bg-accent" : "hover:bg-muted")}><input type="radio" className="sr-only" name="theme" checked={theme === id} onChange={() => setTheme(id)} /><Icon className="size-6" aria-hidden />{name}</label>)}</div>
         <Label className="mt-5 flex items-center justify-between gap-4 rounded-xl border p-4"><span>Reduce movement<span className="block text-sm font-normal text-muted-foreground">Stops page animations and keeps the 3D school still.</span></span><Switch checked={calm} onCheckedChange={setCalm} /></Label></Panel>}
-      {editing && <Modal heading="Edit profile" onClose={() => setEditing(false)}><EditProfile account={a} onDone={() => setEditing(false)} /></Modal>}
+      {editing && <Modal heading="Edit profile" onClose={() => setEditing(false)}><div className="grid gap-5"><EditPicture name={a.full_name} />{a.can_edit ? <EditProfile account={a} onDone={() => setEditing(false)} /> : <Button className="justify-self-end" onClick={() => setEditing(false)}>Done</Button>}</div></Modal>}
       {verify && <Modal heading="Enter your code" onClose={() => setVerify(null)}><SmartForm submit="Verify" fields={[{ name: "code", label: "6-digit code", type: "string", required: true }]} onSubmit={async (v) => { if (await run(() => api.post("/auth/verify/confirm", { ...v, channel: verify }), "Verified")) setVerify(null); }} /></Modal>}
     </>}</Load></>;
 }

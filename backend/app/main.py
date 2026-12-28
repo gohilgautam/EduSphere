@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import DataError, IntegrityError
 
-from . import auth, crud, ops
+from . import auth, crud, ops, pictures
 from .config import STATIC_DIR, get_settings
 from .db import engine
 
@@ -57,7 +57,7 @@ async def bad_value(_: Request, e: DataError):
     return JSONResponse({"detail": "One of the values has the wrong format."}, 422)
 
 
-for r in (auth.router, ops.router, crud.router):
+for r in (auth.router, pictures.router, ops.router, crud.router):
     app.include_router(r, prefix="/api")
 
 

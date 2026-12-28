@@ -21,6 +21,7 @@ from .config import get_settings
 from .crud import field_specs, with_labels
 from .db import Session, SessionLocal, get_db
 from .messaging import try_send
+from .pictures import photos
 from .resources import RESOURCES, _user, settle, visible
 from .security import Ctx, get_ctx, hash_password
 
@@ -50,7 +51,8 @@ def meta(ctx: Ctx = User):
     schools = [{"id": i, "name": n} for i, n in ctx.db.execute(
         select(m.School.id, m.School.name).order_by(m.School.name))] if ctx.role == "super_admin" else []
     cfg = get_settings()
-    return {"user": {"id": ctx.user.id, "name": ctx.user.full_name, "username": ctx.user.username, "role": ctx.role},
+    return {"user": {"id": ctx.user.id, "name": ctx.user.full_name, "username": ctx.user.username, "role": ctx.role,
+                     "photo": photos(ctx.db, [ctx.user.id]).get(ctx.user.id)},
             "school": school, "schools": schools, "modules": modules, "today": ctx.today,
             "channels": cfg.channels, "online_payments": bool(cfg.razorpay_key_id and cfg.razorpay_key_secret),
             "unread": ctx.db.scalar(select(func.count()).where(m.Delivery.user_id == ctx.user.id,

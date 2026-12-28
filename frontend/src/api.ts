@@ -1,4 +1,4 @@
-export type Row = Record<string, any> & { id: number; _labels?: Record<string, string>; _photo?: string };
+export type Row = Record<string, any> & { id: number; _labels?: Record<string, string>; _photo?: string | null };
 export type Field = {
   name: string; label: string; required: boolean; readonly: boolean;
   type: "string" | "text" | "int" | "decimal" | "bool" | "date" | "datetime" | "time" | "choice" | "ref" | "file" | "json";
@@ -11,7 +11,7 @@ export type Module = {
   no: number; key: string; title: string; area: string; about: string; personal: boolean; actions: string[]; lists: List[];
 };
 export type Meta = {
-  user: { id: number; name: string; username: string; role: string; photo?: string };
+  user: { id: number; name: string; username: string; role: string; photo?: string | null };
   school: { id: number; name: string; code: string; currency: string; timezone: string } | null;
   schools: { id: number; name: string }[];
   modules: Module[]; today: string; channels: Record<string, boolean>; online_payments: boolean; unread: number;

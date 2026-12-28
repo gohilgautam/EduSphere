@@ -10,6 +10,9 @@ export const title = (s: string) => (s ? s[0].toUpperCase() + s.slice(1).replace
 export const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).map((w) => w[0]).filter((_, i, all) => i === 0 || i === all.length - 1).join("").toUpperCase();
 
+/** The logo is shown as a picture, so its name shouldn't say "url". */
+export const labelOf = (f: { name: string; label: string }) => (f.name === "logo_url" ? "Logo" : f.label);
+
 const dateOnly = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 const dateTime = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });

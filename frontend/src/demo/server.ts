@@ -10,6 +10,9 @@ const portraits = import.meta.glob<string>("../assets/people/*.jpg", { eager: tr
 const portrait = (staff?: number | null) => (staff && PORTRAIT[staff] ? portraits[`../assets/people/${PORTRAIT[staff]}.jpg`] : undefined);
 class Stop extends Error { constructor(public status: number, message: string) { super(message); } }
 const stop = (message: string, status = 400): never => { throw new Stop(status, message); };
+/** Pictures chosen in the demo, by role. They last until the page reloads. */
+const chosen = new Map<string, string | null>();
+const dataUrl = (file: Blob) => new Promise<string>((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result as string); r.onerror = () => fail(r.error); r.readAsDataURL(file); });
 const NOT_HERE = "This action isn't part of the demo. It works when you sign in to your own school.";
 
 const fields: Record<string, Field[]> = Object.fromEntries(source.modules.flatMap((m) => m.lists.map((l) => [l.key, l.fields as unknown as Field[]])));
@@ -176,7 +179,7 @@ function answer(role: string, method: string, url: URL, b: Body): unknown {
   if (method === "GET") switch (parts[0]) {
     case "meta": {
       const mine = roles[role], modules = source.modules.filter((m) => mine[m.key]).map((m) => ({ ...m, actions: mine[m.key].a, lists: m.lists.filter((l) => l.key in mine[m.key].l).map((l) => ({ ...l, write: mine[m.key].l[l.key] })) }));
-      const photo = portrait(ME[role as keyof typeof ME]);
+      const photo = chosen.has(role) ? chosen.get(role) : portrait(ME[role as keyof typeof ME]);
       return { user: { ...person(role), role, photo }, school: SCHOOL, schools: role === "super_admin" ? rows("schools").map((s) => ({ id: s.id, name: s.name })) : [], modules, today: TODAY, channels: { in_app: true, email: true, sms: false, whatsapp: false }, online_payments: false, unread: messages(role).filter((i) => !i.read).length };
     }
     case "dashboard": return dashboard(role);
@@ -199,6 +202,9 @@ function answer(role: string, method: string, url: URL, b: Body): unknown {
     case "auth": { const me = person(role); return { can_edit: ["school_admin", "super_admin"].includes(role), school: SCHOOL.name, member_since: `${day(-420)}T09:00:00Z`, last_login_at: new Date().toISOString(), username: me.username, full_name: me.name, email: `${me.username}@greenfield.example`, phone: null, email_verified: true, phone_verified: false, channels: { in_app: true, email: true, sms: false, whatsapp: false }, sessions: [{ id: 1, device: navigator.userAgent, ip: "10.0.0.12", last_seen_at: new Date().toISOString(), created_at: new Date().toISOString(), current: true }, { id: 2, device: "iPhone Safari/", ip: "10.0.0.31", last_seen_at: new Date(Date.now() - 26 * 3600_000).toISOString(), created_at: new Date().toISOString(), current: false }] }; }
     case "files": return "This is a sample attachment from the EduSphere demo.";
   }
+  if (is(/^\/pictures$/)) return { url: b.picture };
+  if (is(/^\/auth\/photo$/)) { chosen.set(role, b.picture); return { url: b.picture }; }
+  if (is(/^\/auth\/photo$/, "DELETE")) { chosen.set(role, null); return; }
   if (is(/^\/attendance\//, "PUT")) { for (const e of b.entries) roll.set(`${parts[1]}${e.id}${b.date}`, e.status); return {}; }
   if (is(/^\/papers\/\d+\/marks$/, "PUT")) { for (const e of b.entries) marksIn.set(`${id}-${e.id}`, e); if (b.submit) edit("exam_papers", id, { status: "submitted" }); return {}; }
   if (is(/^\/permissions$/, "PUT")) { perms.grid[b.role] = { ...perms.grid[b.role], [b.module]: b.actions }; return {}; }
@@ -230,6 +236,7 @@ function answer(role: string, method: string, url: URL, b: Body): unknown {
 export async function demoServer(role: string, method: string, path: string, body: unknown): Promise<Response> {
   await new Promise((done) => setTimeout(done, 90)); // long enough for loading states to be seen, short enough not to annoy
   try {
+    if (body instanceof FormData && /\/(photo|pictures)$/.test(path)) body = { picture: await dataUrl(body.get("file") as Blob) };
     const result = answer(role, method, new URL(path, "http://demo"), (body ?? {}) as Body);
     if (typeof result === "string") return new Response(result, { headers: { "content-type": "text/plain" } });
     return result === undefined ? new Response(null, { status: 204 }) : Response.json(result);

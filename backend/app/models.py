@@ -129,6 +129,15 @@ class User(Base):
     totp_last_step = Column(Integer, nullable=False, default=0, info={"hidden": True})
 
 
+class Picture(Base):
+    """A profile picture (user_id is set) or a school logo (schools.logo_url points to it)."""
+    __tablename__ = "pictures"
+    user_id = Column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    key = Column(String(32), nullable=False, unique=True)  # random, so a changed picture gets a new address
+    content_type = s(30)
+    data = Column(LargeBinary, nullable=False, info={"hidden": True})
+
+
 class RolePermission(InSchool, Base):
     """A school's override of the default permissions for one role and module."""
     __tablename__ = "role_permissions"

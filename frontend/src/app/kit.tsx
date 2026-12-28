@@ -29,7 +29,7 @@ export function PageHeader({ icon: Icon, heading, about, children }: { icon?: Lu
 
 const TINTS = ["bg-blue-600/10 text-blue-800 dark:text-blue-200", "bg-emerald-600/12 text-emerald-800 dark:text-emerald-200", "bg-amber-600/14 text-amber-900 dark:text-amber-200", "bg-slate-500/14 text-slate-700 dark:text-slate-200", "bg-rose-600/10 text-rose-800 dark:text-rose-200"];
 /** A portrait when there is one, otherwise the person's initials. */
-export function Avatar({ name, photo, className }: { name: string; photo?: string; className?: string }) {
+export function Avatar({ name, photo, className }: { name: string; photo?: string | null; className?: string }) {
   const look = cn("size-9 shrink-0 rounded-full text-xs", className);
   if (photo) return <img src={photo} alt="" className={cn(look, "object-cover")} />;
   return <span aria-hidden className={cn(look, "grid place-items-center font-semibold", TINTS[[...name].reduce((t, c) => t + c.charCodeAt(0), 0) % TINTS.length])}>{initials(name)}</span>;
@@ -103,6 +103,13 @@ export function Status({ value, children }: { value: string; children?: ReactNod
   return <span className={cn("inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap", LOOK[tone])}><i className="size-1.5 rounded-full bg-current" />{children ?? title(value)}</span>;
 }
 
+/** A school logo, or a dash when the image can't be loaded. */
+export function LogoImage({ src }: { src: string }) {
+  const [failed, setFailed] = useState("");
+  if (failed === src) return <span className="text-muted-foreground">–</span>;
+  return <img src={src} alt="School logo" onError={() => setFailed(src)} className="inline-block size-10 rounded-lg border bg-white object-contain" />;
+}
+
 export function Value({ field, row }: { field: Field; row: Row }) {
   const money = useMoney();
   const run = useRun();
@@ -117,6 +124,7 @@ export function Value({ field, row }: { field: Field; row: Row }) {
   if (field.type === "choice") return ["status", "condition"].includes(field.name) ? <Status value={v} /> : <>{title(v)}</>;
   if (field.type === "decimal" && !/marks|latitude|longitude|speed/.test(field.name)) return <>{money(v)}</>;
   if (field.type === "json") return <code className="text-xs break-all">{JSON.stringify(v)}</code>;
+  if (field.name === "logo_url") return <LogoImage src={v} />;
   if (field.name === "link" && /^https?:\/\//.test(v)) return <a className="text-link underline" href={v} target="_blank" rel="noreferrer">Open link</a>;
   return <span className="break-words">{String(v)}</span>;
 }

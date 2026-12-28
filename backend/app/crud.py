@@ -12,6 +12,7 @@ from sqlalchemy import DateTime, Text, String, cast, func, or_, select
 
 from . import models as m
 from .access import scoped
+from .pictures import photos
 from .resources import MODEL_BY_TABLE, RESOURCES, Resource, visible
 from .security import Ctx, get_ctx
 
@@ -110,6 +111,12 @@ def with_labels(db, rows) -> list[dict]:
         for d in out:
             if d[col.name] in names:
                 d.setdefault("_labels", {})[col.name] = names[d[col.name]]
+    if isinstance(rows[0], (m.User, m.Staff, m.Student)):
+        owner = "id" if isinstance(rows[0], m.User) else "user_id"
+        found = photos(db, {d[owner] for d in out if d[owner] is not None})
+        for d in out:
+            if d[owner] in found:
+                d["_photo"] = found[d[owner]]
     return out
 
 

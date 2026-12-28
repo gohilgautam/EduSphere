@@ -1,8 +1,9 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronsUpDown, Eye, EyeOff, Loader2, Paperclip, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Camera, Check, ChevronsUpDown, Eye, EyeOff, Loader2, Paperclip, X } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, query, type Field, type List, type Row } from "@/api";
+import { LogoImage } from "./kit";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -12,7 +13,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { dayKey, showDate, showTime, title, useMeta, useRun } from "@/lib/core";
+import { shrink } from "@/lib/picture";
+import { dayKey, labelOf, showDate, showTime, title, useMeta, useRun } from "@/lib/core";
 import { cn } from "@/lib/utils";
 
 export type FormField = Omit<Partial<Field>, "type"> & { name: string; label: string; type: Field["type"] | "password" | "email" | "tel"; min?: number };
@@ -103,6 +105,29 @@ function FileInput({ id, value, name, onChange }: { id: string; value: number | 
   );
 }
 
+/** Choose a picture, shrink it, and send it to `path`. */
+export function PictureButton({ id, path, size, square, done, children, onSent }: { id?: string; path: string; size: number; square?: boolean; done?: string; children: ReactNode; onSent?: (url: string) => void }) {
+  const run = useRun();
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  return <>
+    <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
+      const f = e.target.files?.[0];
+      e.target.value = "";
+      if (!f) return;
+      setBusy(true);
+      await run(async () => { const r = await api.upload<{ url: string }>(path, await shrink(f, size, square)); onSent?.(r.url); }, done);
+      setBusy(false);
+    }} />
+    <Button id={id} type="button" variant="outline" disabled={busy} onClick={() => ref.current?.click()}>{busy ? <Loader2 className="animate-spin" /> : <Camera />}{children}</Button></>;
+}
+
+const LogoInput = ({ id, value, onChange }: { id: string; value: string | null; onChange: (url: string | null) => void }) => (
+  <div className="flex flex-wrap items-center gap-3">{value && <LogoImage src={value} />}
+    <PictureButton id={id} path="/pictures" size={400} onSent={onChange}>{value ? "Change logo" : "Upload logo"}</PictureButton>
+    {value && <Button type="button" variant="ghost" onClick={() => onChange(null)}>Remove</Button>}</div>
+);
+
 const localInput = (iso: string) => {
   const d = new Date(iso);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -110,6 +135,7 @@ const localInput = (iso: string) => {
 
 function Control({ f, id, v, set, labels, invalid }: { f: FormField; id: string; v: any; set: (v: any, label?: string) => void; labels: Record<string, string>; invalid: boolean }) {
   const common = { id, "aria-invalid": invalid, "aria-describedby": `${id}-note` };
+  if (f.name === "logo_url") return <LogoInput id={id} value={v || null} onChange={set} />;
   switch (f.type) {
     case "text": return <Textarea {...common} rows={4} value={v ?? ""} onChange={(e) => set(e.target.value)} />;
     case "choice": return <Choice id={id} invalid={invalid} value={v ?? ""} options={f.choices!} empty={f.required ? undefined : "None"} onChange={(x) => set(x || null)} />;
@@ -127,6 +153,7 @@ function Control({ f, id, v, set, labels, invalid }: { f: FormField; id: string;
 
 function reviewed(f: FormField, v: any, labels: Record<string, string>): ReactNode {
   if (v === null || v === undefined || v === "") return <span className="text-muted-foreground">Not filled in</span>;
+  if (f.name === "logo_url") return <LogoImage src={v} />;
   return f.type === "bool" ? (v ? "Yes" : "No") : f.type === "ref" || f.type === "file" ? labels[f.name] ?? "Chosen" : f.type === "choice" ? title(v)
     : f.type === "date" ? showDate(v) : f.type === "datetime" ? showTime(v) : f.type === "password" ? "••••••••" : String(v);
 }
@@ -217,6 +244,6 @@ export function SmartForm({ fields, steps, initial, submit, onSubmit }: {
 export function useEditable(list: List): FormField[] {
   const { modules } = useMeta();
   const reachable = new Set(modules.flatMap((m) => m.lists.map((l) => l.key)));
-  return list.fields.filter((f) => !f.readonly && !(f.type === "ref" && !f.required && !reachable.has(f.ref!)));
+  return list.fields.filter((f) => !f.readonly && !(f.type === "ref" && !f.required && !reachable.has(f.ref!))).map((f) => ({ ...f, label: labelOf(f) }));
 }
 export const singular = (s: string) => s.replace(/ies$/, "y").replace(/(ss|us|ch|sh)es$/, "$1").replace(/([^sui])s$/, "$1").toLowerCase();

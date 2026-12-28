@@ -8,7 +8,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { title, useMeta, useRun, useYear } from "@/lib/core";
+import { labelOf, title, useMeta, useRun, useYear } from "@/lib/core";
 import { ICONS } from "@/lib/catalog";
 import { Choice, DatePicker, Picker, singular, SmartForm, useEditable, type FormField } from "./form";
 import { Act, Avatar, Empty, Facts, Hint, Loading, Modal, Records, Value, type Column } from "./kit";
@@ -141,7 +141,7 @@ export function RecordList({ module, list }: { module: Module; list: List }) {
   const editable = useEditable(list);
   const byName = (f: Field) => (f.name === NAMES[list.key] ? 0 : 1);
   const view = (r: Row) => (list.key === "students" || list.key === "staff" ? go(`/people/${list.key}/${r.id}`) : setOpen(r));
-  const possible = [...[...list.fields].sort((a, b) => byName(a) - byName(b)).filter((f) => f.type !== "text" && f.type !== "json").slice(0, 7), ...(list.key === "audit_logs" ? [WHEN] : [])];
+  const possible = [...[...list.fields].sort((a, b) => byName(a) - byName(b)).filter((f) => f.type !== "text" && f.type !== "json").slice(0, 7).map((f) => ({ ...f, label: labelOf(f) })), ...(list.key === "audit_logs" ? [WHEN] : [])];
   const choices = list.fields.filter((f) => f.type === "choice"), more = list.fields.filter((f) => f.type === "ref" && ["sections", "classes", "subjects", "branches", "staff", "exams", "routes", "hostel_rooms", "items", "books"].includes(f.ref!));
   const extra = [...more.map((f) => f.name), ...(dated ? [`${dated.name}__from`, `${dated.name}__to`] : [])].filter((n) => filters[n]).length;
   const setFilter = (name: string, v: string) => change(() => setFilters((x) => ({ ...x, [name]: v })));
@@ -219,7 +219,7 @@ export function RecordList({ module, list }: { module: Module; list: List }) {
           </div></nav>)}
 
       {open && <Modal heading={title(single)} onClose={() => setOpen(null)}>
-        <Facts items={[...list.fields.map((f): [string, ReactNode] => [f.label, <Value field={f} row={open} />]), ["Record number", open.id], ["Added", <Value field={WHEN} row={open} />]]} />
+        <Facts items={[...list.fields.map((f): [string, ReactNode] => [labelOf(f), <Value field={f} row={open} />]), ["Record number", open.id], ["Added", <Value field={WHEN} row={open} />]]} />
         <footer className="flex flex-wrap justify-end gap-2">
           {write("d", "delete") && <Button variant="ghost" className="mr-auto text-bad" onClick={() => { setRemoving(open); setOpen(null); }}><Trash2 />Delete</Button>}
           {steps(list, open).map((s) => <Act key={s.label} variant="outline" onClick={() => { setOpen(null); return s.act(); }}>{s.label}</Act>)}{decide(open, false)}
