@@ -19,6 +19,8 @@ def _user(ctx, u, changed):
     if u.role in ("super_admin", "school_admin") or changed.get("role") in ("super_admin", "school_admin"):
         if ctx.role != "super_admin":
             raise HTTPException(403, "Only a super administrator can manage administrator accounts.")
+    if u.role == "principal" and "role" in changed and ctx.role not in ("super_admin", "school_admin"):
+        raise HTTPException(403, "Only an administrator can add a principal.")
     if u.id == ctx.user.id and "role" in changed:
         raise HTTPException(403, "You can't change your own role.")
     if u.role == "super_admin" and (u.id is None or "role" in changed):  # `init` creates the only one

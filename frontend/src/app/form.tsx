@@ -19,7 +19,6 @@ import { cn } from "@/lib/utils";
 
 export type FormField = Omit<Partial<Field>, "type"> & { name: string; label: string; type: Field["type"] | "password" | "email" | "tel"; min?: number;
   /** Readable names for the choices. */ names?: Record<string, string>;
-  /** Other fields to empty when this one changes. */ clears?: string[];
   /** For a linked record: the school to search in, or null while none is chosen. */ school?: (values: Values) => string | null;
   /** For a linked record: where to search, instead of the list named in `ref`. */ source?: string;
   /** For a linked record: the name to show for `default`. */ defaultLabel?: string;
@@ -232,7 +231,7 @@ export function SmartForm({ fields, steps, initial, submit, onSubmit }: {
                 <div key={f.name} className={cn("grid content-start gap-1.5", wide && "sm:col-span-2")}>
                   <Label htmlFor={id}>{f.label}{!f.required && f.type !== "bool" && <span className="font-normal text-muted-foreground"> (optional)</span>}</Label>
                   <Control f={f} id={id} school={f.school?.(values)} v={values[f.name]} labels={labels} invalid={!!errors[f.name]}
-                    set={(v, l) => { setValues((x) => ({ ...x, ...Object.fromEntries((f.clears ?? []).map((n) => [n, null])), [f.name]: v })); if (l) setLabels((x) => ({ ...x, [f.name]: l })); if (errors[f.name]) setErrors(({ [f.name]: _, ...r }) => r); }} />
+                    set={(v, l) => { setValues((x) => ({ ...x, [f.name]: v })); if (l) setLabels((x) => ({ ...x, [f.name]: l })); if (errors[f.name]) setErrors(({ [f.name]: _, ...r }) => r); }} />
                   <p id={`${id}-note`} className={cn("text-xs empty:hidden", errors[f.name] ? "font-medium text-bad" : "text-muted-foreground")}>{errors[f.name] ?? f.help}</p>
                 </div>);
             })}</div>)}

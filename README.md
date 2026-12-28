@@ -79,6 +79,10 @@ Parents, students and teachers can also register themselves with the school code
 grade and enters the student ID (the admission number). Both must match an active student before they can continue.
 The school then checks each request under **Registration and activation**, where the child is already filled in.
 
+Super administrators, school administrators and principals add people under **Users and roles**. They choose a role first,
+and the form then asks for what that role needs: a student's section, a parent's child, or a staff member's employee
+number and position. The account and the record are made together. A principal can't add principals or administrators.
+
 Each role has default permissions in `backend/app/access.py`. Everyone signs in with a username and password.
 Administrators also enter an emailed code once [email is set up](#optional-services).
 

@@ -335,6 +335,11 @@ function answer(role: string, method: string, url: URL, b: Body): unknown {
     case "papers": { const paper = byId("exam_papers", id)!; return { paper: dress("exam_papers")(paper), students: inSection(paper.section_id).map((s) => ({ id: s.id, name: s.full_name, number: s.admission_no, ...markOf(paper, s.id) })) }; }
     case "auth": { const me = person(role); return { can_edit: ["school_admin", "super_admin"].includes(role), school: SCHOOL.name, member_since: `${day(-420)}T09:00:00Z`, last_login_at: new Date().toISOString(), username: me.username, full_name: me.name, email: `${me.username}@greenfield.example`, phone: null, email_verified: true, phone_verified: false, channels: { in_app: true, email: true, sms: false, whatsapp: false }, sessions: [{ id: 1, device: navigator.userAgent, ip: "10.0.0.12", last_seen_at: new Date().toISOString(), created_at: new Date().toISOString(), current: true }, { id: 2, device: "iPhone Safari/", ip: "10.0.0.31", last_seen_at: new Date(Date.now() - 26 * 3600_000).toISOString(), created_at: new Date().toISOString(), current: false }] }; }
     case "users": { const u = byId("users", id)!, kind = ["parent", "student"].includes(u.role) ? "students" : "staff", q = (p.get("q") ?? "").toLowerCase(); return rows(kind).map((r) => ({ id: r.id, label: label(kind, r.id) })).filter((r) => r.label.toLowerCase().includes(q)).slice(0, 30); }
+    case "register": {
+      const kind = parts[1], q = (p.get("q") ?? "").toLowerCase(), key = ({ children: "students", "class-teacher": "sections" } as Record<string, string>)[kind] ?? kind;
+      const free = (r: Row) => kind === "class-teacher" ? !r.class_teacher_id : kind === "hostels" ? !r.warden_id : kind === "students" || kind === "staff" ? !r.user_id && r.status === "active" : true;
+      return rows(key).filter(free).map((r) => ({ id: r.id, label: label(key, r.id) })).filter((r) => r.label.toLowerCase().includes(q)).slice(0, 50);
+    }
     case "files": return "This is a sample attachment from the EduSphere demo.";
   }
   if (is(/^\/pictures$/)) return { url: b.picture };
@@ -363,6 +368,18 @@ function answer(role: string, method: string, url: URL, b: Body): unknown {
   if (is(/^\/registrations\/\d+\/(approve|reject)$/)) return edit("users", id, { status: parts[2] === "approve" ? "active" : "rejected", role: b.role });
   if (is(/^\/users\/\d+\/(disable|enable)$/)) return edit("users", id, { status: parts[2] === "disable" ? "disabled" : "active" });
   if (is(/^\/users\/\d+\/link$/)) return {};
+  if (is(/^\/register$/)) {
+    if (rows("users").some((u) => u.username === b.username.toLowerCase())) stop("That username is taken.", 409);
+    const key = b.role === "student" ? "students" : "staff", known = b.record_id ? byId(key, b.record_id) : undefined;
+    const u = add("users", { branch_id: null, username: b.username.toLowerCase(), full_name: b.full_name ?? known?.full_name, role: b.role, email: b.email ?? null, phone: b.phone ?? null, status: "active", email_verified_at: null, phone_verified_at: null, last_login_at: null, locked_until: null, failed_attempts: 0 });
+    const who = { full_name: u.full_name, phone: u.phone, user_id: u.id, branch_id: null, status: "active" };
+    if (known) edit(key, known.id, { user_id: u.id });
+    else if (b.role === "student") add("students", { ...who, admission_no: b.admission_no, section_id: b.section_id, date_of_birth: b.date_of_birth ?? null, gender: b.gender ?? null, blood_group: b.blood_group ?? null, address: b.address ?? null, admitted_on: b.admitted_on ?? TODAY });
+    else if (b.role === "parent") add("guardians", { student_id: b.student_id, name: u.full_name, relationship: b.relationship, phone: u.phone, email: u.email, user_id: u.id });
+    else if (b.role !== "school_admin") { const s = add("staff", { ...who, email: u.email, employee_no: b.employee_no, position: b.position, department: b.department ?? null, joined_on: b.joined_on ?? TODAY }); if (b.class_section_id) edit("sections", b.class_section_id, { class_teacher_id: s.id }); }
+    if (b.hostel_id) edit("hostels", b.hostel_id, { warden_id: u.id });
+    return { id: u.id, username: u.username, role: u.role };
+  }
   if (is(/^\/users\/\d+\/unlock$/)) { roll.set("unlocked", "1"); return {}; }
   if (is(/^\/inbox\/read$/)) { inbox = inbox.map((i) => ({ ...i, read: true })); return {}; }
   if (is(/^\/notifications\/send$/)) { const people = b.section_id ? inSection(b.section_id).length : ({ everyone: 5054, staff: 138, teachers: 126, parents: 2458, students: STUDENTS } as Record<string, number>)[b.audience]; add("notifications", { title: b.title, body: b.body, channel: b.channel, audience: b.audience, sent: people, failed: 0 }); return { people }; }

@@ -114,6 +114,7 @@ DEFAULTS: dict[str, dict[str, str]] = {
                   "students": "vpx", "student_attendance": "vpx", "promotion": "v", "certificates": "vp",
                   "examinations": "varpx", "results": "varpx", "events": "vced", "notifications": "vc",
                   "student_leave": "varpx", "health": "v", "behavior": "vcedpx", "lesson_plans": "vpx", "quizzes": "v",
+                  "users": "vc",
                   "doubts": "v", "activities": "vced", "meetings": "vced", "consent": "vcedx", "helpdesk": "vex"},
     "vice_principal": {**{k: "vcepx" for k in _ACADEMIC}, **_STAFF_SELF, "dashboard": "v", "academic_years": "v",
                        "staff": "v", "students": "vpx", "student_attendance": "vcepx", "promotion": "v",
