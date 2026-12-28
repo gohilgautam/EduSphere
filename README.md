@@ -22,13 +22,50 @@ There are 56 modules in 8 areas:
 | Communication and portals | Parent, student and teacher portals, notifications, events and announcements |
 | Authentication and security | Sign-in, registration, permissions, password recovery, sessions, activity logs, account lockout, encrypted backups |
 
-Parents, teachers and students also have their own tools:
+### For parents
 
-| For | What they can do |
-| --- | --- |
-| Parents | Ask for a child's leave, book a meeting with a teacher, sign consent forms, send complaints and suggestions, keep health details up to date, message teachers, and get a message when a child is marked absent |
-| Teachers | Message a person or a whole class, approve student leave, plan lessons and follow syllabus progress, run quizzes that mark themselves, build exam papers from a question bank, record behavior, see who needs help, cover lessons, write report card remarks, and reuse homework |
-| Students | Take timed quizzes, ask a teacher a question, plan study with reminders, follow progress across exams, earn badges, reserve library books, join clubs and events, show a digital ID with a QR code, and request certificates |
+- Ask for a child's leave
+- Book a meeting with a teacher
+- Sign consent forms
+- Send complaints and suggestions, and follow the reply
+- Keep allergies, medicines and emergency contacts up to date
+- Message teachers
+- Get an alert when a child is marked absent
+
+### For teachers
+
+- Message one person or a whole class
+- Approve student leave, which then fills in attendance
+- Offer meeting times to parents
+- Plan lessons and follow syllabus progress
+- Run timed quizzes that mark themselves
+- Build and print exam papers from a question bank
+- Answer students' questions
+- Record behavior notes and award badges
+- See students with low attendance or marks
+- Cover lessons for an absent teacher. Administrators choose a free teacher under **Timetables > Cover**
+- Write report card remarks
+- Reuse homework for another class
+
+### For students
+
+- Take timed quizzes
+- Ask a teacher a question
+- See homework, exams and personal tasks in one planner, with reminders
+- Follow progress across exams
+- Earn badges
+- Reserve library books
+- Join clubs and sign up for events
+- Show a digital ID with a QR code that staff can check
+- Request certificates and track them
+
+### Good to know
+
+- Reminders show only inside the app. There are no phone notifications.
+- Students see the right quiz answers only after the quiz closes.
+- Administrators can't read private messages unless they are given permission.
+
+### Languages and demo
 
 The interface is available in English, Hindi and Gujarati. To look around without an account, open `/demo`: a
 fictional school that runs only in the browser and never reads or changes the database.
@@ -85,6 +122,10 @@ cd frontend; npm install; npm run build; cd ..\backend
 ..\.venv\Scripts\python -m uvicorn app.main:app --port 8010
 ```
 
+`alembic upgrade head` changes whichever database `DATABASE_URL` points to. If that is the live one, make a backup first.
+
+After pulling an update, run the `pip install`, `npm install`, `npm run build` and `alembic upgrade head` steps again.
+
 Open http://localhost:8010. The API reference is at
 `/api/docs`. While changing the interface, also run `npm run dev` in `frontend` and open http://localhost:5173.
 
@@ -115,7 +156,8 @@ Email, SMS, WhatsApp and online payments have their own settings under [Optional
    - `DATABASE_URL`: the **internal** URL (`INTERNAL_DATABASE_URL`)
    - `JWT_SECRET`
    - `SCHOOL_API_KEY`: the value of `School_API_Key`
-4. Migrations run each time the service starts.
+4. Migrations run each time the service starts. Before deploying an update to a live school,
+   [make a backup](#maintenance).
 
 If you use a custom domain, set `PUBLIC_URL` to it (for example `https://school.example.com`) so password links use it.
 
