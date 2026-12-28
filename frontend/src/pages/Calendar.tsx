@@ -5,6 +5,7 @@ import { api, type Row } from "@/api";
 import { SmartForm, useEditable } from "@/app/form";
 import { Empty, Line, Modal, None, PageHeader, Panel, Rows } from "@/app/kit";
 import { Button } from "@/components/ui/button";
+import { locale, t } from "@/i18n";
 import { dayKey, showDate, showTime, useListInfo, useMeta, useRows, useRun } from "@/lib/core";
 import { cn } from "@/lib/utils";
 
@@ -42,16 +43,16 @@ export default function Calendar() {
     <PageHeader icon={CalendarDays} heading="Calendar" about="Events, exams and deadlines together.">{canAdd && <Button className="" onClick={() => setAdding(true)}><Plus />Add event</Button>}</PageHeader>
     <div className="grid items-start gap-5 xl:grid-cols-[1fr_340px]">
       <Panel>
-        <div className="mb-4 flex flex-wrap items-center gap-2"><h2 className="mr-auto text-lg font-bold" aria-live="polite">{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h2>
+        <div className="mb-4 flex flex-wrap items-center gap-2"><h2 className="mr-auto text-lg font-bold" aria-live="polite">{month.toLocaleDateString(locale(), { month: "long", year: "numeric" })}</h2>
           <Button variant="outline" onClick={() => { setMonth(new Date(`${today.slice(0, 7)}-01T00:00`)); setDay(today); }}>Today</Button><Button variant="outline" size="icon" aria-label="Previous month" onClick={() => shift(-1)}><ChevronLeft /></Button><Button variant="outline" size="icon" aria-label="Next month" onClick={() => shift(1)}><ChevronRight /></Button></div>
-        <div className="grid grid-cols-7 text-center text-xs font-semibold text-muted-foreground">{days.slice(0, 7).map((d) => <span key={d.getDay()} className="pb-2">{d.toLocaleDateString(undefined, { weekday: "short" })}</span>)}</div>
+        <div className="grid grid-cols-7 text-center text-xs font-semibold text-muted-foreground">{days.slice(0, 7).map((d) => <span key={d.getDay()} className="pb-2">{d.toLocaleDateString(locale(), { weekday: "short" })}</span>)}</div>
         <div className="grid grid-cols-7 gap-1">{days.map((d) => {
           const key = dayKey(d), list = items.filter((i) => i.day === key), out = d.getMonth() !== month.getMonth();
-          return <button key={key} type="button" aria-pressed={key === day} aria-label={`${d.toLocaleDateString(undefined, { day: "numeric", month: "long" })}, ${list.length} items`} onClick={() => setDay(key)}
+          return <button key={key} type="button" aria-pressed={key === day} aria-label={`${d.toLocaleDateString(locale(), { day: "numeric", month: "long" })}, ${list.length} ${t("Events")}`} onClick={() => setDay(key)}
             className={cn("flex min-h-14 min-w-0 flex-col gap-1 rounded-xl border border-transparent p-1.5 text-left transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-24", out && "opacity-45", key === day && "border-primary bg-accent")}>
             <span className={cn("grid size-7 place-items-center rounded-full text-sm font-semibold", key === today && "bg-primary text-white")}>{d.getDate()}</span>
             <span className="flex gap-1 md:hidden">{list.slice(0, 3).map((i) => <i key={i.id} className={cn("size-1.5 rounded-full", KINDS[i.kind].dot)} />)}</span>
-            <span className="hidden w-full min-w-0 grid-cols-1 gap-1 md:grid">{list.slice(0, 2).map((i) => <span key={i.id} className="flex min-w-0 items-center gap-1.5 text-xs"><i className={cn("size-1.5 shrink-0 rounded-full", KINDS[i.kind].dot)} /><span className="truncate">{i.name}</span></span>)}{list.length > 2 && <span className="text-xs text-muted-foreground">{list.length - 2} more</span>}</span></button>;
+            <span className="hidden w-full min-w-0 grid-cols-1 gap-1 md:grid">{list.slice(0, 2).map((i) => <span key={i.id} className="flex min-w-0 items-center gap-1.5 text-xs"><i className={cn("size-1.5 shrink-0 rounded-full", KINDS[i.kind].dot)} /><span className="truncate">{i.name}</span></span>)}{list.length > 2 && <span className="text-xs text-muted-foreground">{`${list.length - 2} more`}</span>}</span></button>;
         })}</div>
         <ul className="mt-4 flex flex-wrap gap-4 text-sm">{kinds.map((k) => <li key={k} className="flex items-center gap-2"><i className={cn("size-2.5 rounded-full", KINDS[k].dot)} />{KINDS[k].name}</li>)}</ul>
       </Panel>

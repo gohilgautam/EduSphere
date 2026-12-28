@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { locale } from "@/i18n";
 import { initials, showDate, showTime, title, useMoney, useRun } from "@/lib/core";
 import { useCalm } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
@@ -126,7 +127,7 @@ export function Value({ field, row }: { field: Field; row: Row }) {
   if (field.type === "json") return <code className="text-xs break-all">{JSON.stringify(v)}</code>;
   if (field.name === "logo_url") return <LogoImage src={v} />;
   if (field.name === "link" && /^https?:\/\//.test(v)) return <a className="text-link underline" href={v} target="_blank" rel="noreferrer">Open link</a>;
-  return <span className="break-words">{String(v)}</span>;
+  return <span className="break-words" translate="no">{String(v)}</span>;
 }
 
 export type Column<T> = { label: string; cell: (row: T) => ReactNode; num?: boolean; head?: ReactNode; actions?: boolean };
@@ -154,7 +155,7 @@ export function Records<T>({ columns, rows, keyOf, busy }: { columns: Column<T>[
   );
 }
 
-export function CountUp({ value, format = (v) => Math.round(v).toLocaleString() }: { value: number; format?: (v: number) => string }) {
+export function CountUp({ value, format = (v) => Math.round(v).toLocaleString(locale()) }: { value: number; format?: (v: number) => string }) {
   const calm = useCalm();
   const [shown, setShown] = useState(calm ? value : 0);
   const from = useRef(shown);

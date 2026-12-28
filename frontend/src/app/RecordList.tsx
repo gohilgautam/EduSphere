@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { locale, t } from "@/i18n";
 import { labelOf, title, useMeta, useRows, useRun, useYear } from "@/lib/core";
 import { ICONS } from "@/lib/catalog";
 import { Choice, DatePicker, Picker, singular, SmartForm, useEditable, type FormField } from "./form";
@@ -47,11 +48,14 @@ function useSteps(module: Module, ask: (a: Ask) => void, show: (heading: string,
             <Input readOnly value={link} aria-label="Link" onFocus={(e) => e.target.select()} />
             <Act className="justify-self-end" onClick={() => run(() => navigator.clipboard.writeText(link), "Link copied")}>Copy link</Act></div>);
         }) });
+        add(r.role !== "super_admin", { label: r.role === "parent" ? "Link child" : "Link record", act: () => ask({ heading: t(`Link ${r.full_name}`), submit: "Link", done: "Account linked",
+          fields: [{ name: "record_id", label: r.role === "parent" ? "Child" : r.role === "student" ? "Student record" : "Staff record", type: "ref", ref: "records", source: `/users/${r.id}/records`, required: true, help: "This decides what they can see. Only records without a login are listed." }],
+          send: (v) => api.post(`/users/${r.id}/link`, v) }) });
         add(r.status === "active", post("Disable account", `/users/${r.id}/disable`, "Account disabled"));
         add(r.status === "disabled", post("Enable account", `/users/${r.id}/enable`, "Account enabled"));
         break;
       case "applications":
-        add(can("create") && r.status === "approved", { label: "Enroll", act: () => ask({ heading: `Enroll ${r.applicant_name}`, submit: "Enroll student", done: "Student enrolled",
+        add(can("create") && r.status === "approved", { label: "Enroll", act: () => ask({ heading: t(`Enroll ${r.applicant_name}`), submit: "Enroll student", done: "Student enrolled",
           fields: [{ name: "admission_no", label: "Admission number", type: "string", required: true }, { name: "section_id", label: "Section", type: "ref", ref: "sections", required: true }],
           send: (v) => api.post(`/applications/${r.id}/enroll`, v) }) });
         break;
@@ -65,7 +69,7 @@ function useSteps(module: Module, ask: (a: Ask) => void, show: (heading: string,
           fields: [{ name: "answer", label: "Answer", type: "text" }, { name: "file_id", label: "File", type: "file" }], send: (v) => api.post(`/assignments/${r.id}/submit`, v) }) });
         break;
       case "submissions":
-        add(can("edit"), { label: "Mark", act: () => ask({ heading: `Mark ${r._labels?.student_id ?? "work"}`, submit: "Save marks", done: "Marks saved",
+        add(can("edit"), { label: "Mark", act: () => ask({ heading: t(`Mark ${r._labels?.student_id ?? "work"}`), submit: "Save marks", done: "Marks saved",
           fields: [{ name: "marks", label: "Marks", type: "decimal", default: r.marks }, { name: "feedback", label: "Feedback", type: "text", default: r.feedback }], send: (v) => api.post(`/submissions/${r.id}/grade`, v) }) });
         break;
       case "payslips":
@@ -187,6 +191,8 @@ export function RecordList({ module, list }: { module: Module; list: List }) {
           </DropdownMenuContent></DropdownMenu></div>;
     } },
   ];
+  // Beside the name, so it is in view without scrolling a wide table.
+  if (choosesSchool) columns.splice(1, 0, { label: "School", cell: (r) => schools.find((s) => s.id === r.school_id)?.name ?? "–" });
 
   return (
     <>
@@ -210,15 +216,15 @@ export function RecordList({ module, list }: { module: Module; list: List }) {
             <div className="grid gap-4"><p>Choose a CSV file whose first row has these column names. If any row has a problem, nothing is imported.</p>
               <ul className="grid max-h-64 gap-1.5 overflow-y-auto rounded-xl bg-muted p-4 text-sm">{editable.map((f) => <li key={f.name}><code className="font-semibold">{f.name}</code> <span className="text-muted-foreground">{[f.required && "required", f.type === "ref" && "record number", f.choices?.join(", ")].filter(Boolean).join("; ")}</span></li>)}</ul>
               <Button className="justify-self-end" onClick={() => { setShown(null); file.current?.click(); }}>Choose file</Button></div>) })}><Upload />Import</Button></>}
-        {canAdd && <Button onClick={() => setForm("new")}><Plus />Add {single}</Button>}</div>
+        {canAdd && <Button onClick={() => setForm("new")}><Plus />{`Add ${single}`}</Button>}</div>
       </div>
       {needsSchool && <Hint>Choose a school at the top of the page to add records.</Hint>}
       {error ? <Empty action={<Button variant="outline" onClick={() => refetch()}>Try again</Button>}>{error.message}</Empty> : !data ? <Loading rows={6} />
-        : !data.items.length ? <Empty icon={ICONS[module.key]} action={!filtered && canAdd && <Button onClick={() => setForm("new")}><Plus />Add {single}</Button>}>{filtered ? "Nothing matches these filters." : `No ${list.title.toLowerCase()} yet.`}</Empty>
+        : !data.items.length ? <Empty icon={ICONS[module.key]} action={!filtered && canAdd && <Button onClick={() => setForm("new")}><Plus />{`Add ${single}`}</Button>}>{filtered ? "Nothing matches these filters." : `No ${list.title.toLowerCase()} yet.`}</Empty>
         : <Records columns={columns} rows={data.items} keyOf={(r) => r.id} busy={isFetching} />}
       {data && data.total > 0 && (
         <nav className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground" aria-label="Pages">
-          <span>{(page - 1) * Number(size) + 1}–{Math.min(page * Number(size), data.total)} of {data.total.toLocaleString()}</span>
+          <span>{(page - 1) * Number(size) + 1}–{Math.min(page * Number(size), data.total)} of {data.total.toLocaleString(locale())}</span>
           <div className="flex items-center gap-2">
             <Choice className="w-auto" label="Rows per page" value={size} options={["10", "25", "50", "100"]} names={{ 10: "10 rows", 25: "25 rows", 50: "50 rows", 100: "100 rows" }} onChange={(v) => change(() => setSize(v))} />
             <Button variant="outline" size="icon" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft /></Button>

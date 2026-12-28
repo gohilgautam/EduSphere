@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PasswordInput } from "@/app/form";
+import { t } from "@/i18n";
 import { showDate, showTime, title, useMeta, useRun } from "@/lib/core";
 import { usePrefs, type Theme } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
@@ -70,7 +71,7 @@ export default function Profile() {
     <Load<any> path="/auth/account">{(a) => <>
       {tab === "details" && <Panel className="max-w-3xl overflow-hidden p-0"><img src={campus} alt="" className="h-28 w-full object-cover object-[50%_40%]" /><div className="px-6 pb-6"><div className="mb-5 flex flex-wrap items-end gap-4 pt-3">
         <Avatar name={a.full_name} photo={user.photo} className="relative -mt-12 size-20 border-4 border-card bg-card text-2xl" />
-        <div className="flex-1"><h2 className="text-xl font-bold">{a.full_name}</h2><p className="text-muted-foreground">{[title(user.role), a.school].filter(Boolean).join(", ")}</p></div><Button onClick={() => setEditing(true)}><Pencil />Edit profile</Button></div>
+        <div className="flex-1"><h2 className="text-xl font-bold">{a.full_name}</h2><p className="text-muted-foreground">{[t(title(user.role)), a.school].filter(Boolean).join(", ")}</p></div><Button onClick={() => setEditing(true)}><Pencil />Edit profile</Button></div>
         <Facts items={[["Username", a.username], ["Email", contact(a.email, a.email_verified, "email", a.channels.email)], ["Phone", contact(a.phone, a.phone_verified, "sms", a.channels.sms)], ["Last sign-in", a.last_login_at ? showTime(a.last_login_at) : "–"], ["Account created", showDate(a.member_since)]]} />
         {!a.can_edit && <p className="mt-4 text-sm text-muted-foreground">You can change your picture. To change the other details, ask the school office.</p>}</div></Panel>}
       {tab === "security" && <Grid><Panel heading="Signed-in devices"><Rows>{a.sessions.map((s: any) => <Line key={s.id} icon={/Android|iPhone/.test(s.device) ? Smartphone : Laptop} main={device(s.device)} sub={`${s.ip}, last used ${showTime(s.last_seen_at)}`}>

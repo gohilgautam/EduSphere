@@ -200,6 +200,7 @@ function answer(role: string, method: string, url: URL, b: Body): unknown {
     }
     case "papers": { const paper = byId("exam_papers", id)!; return { paper: dress("exam_papers")(paper), students: inSection(paper.section_id).map((s) => ({ id: s.id, name: s.full_name, number: s.admission_no, ...markOf(paper, s.id) })) }; }
     case "auth": { const me = person(role); return { can_edit: ["school_admin", "super_admin"].includes(role), school: SCHOOL.name, member_since: `${day(-420)}T09:00:00Z`, last_login_at: new Date().toISOString(), username: me.username, full_name: me.name, email: `${me.username}@greenfield.example`, phone: null, email_verified: true, phone_verified: false, channels: { in_app: true, email: true, sms: false, whatsapp: false }, sessions: [{ id: 1, device: navigator.userAgent, ip: "10.0.0.12", last_seen_at: new Date().toISOString(), created_at: new Date().toISOString(), current: true }, { id: 2, device: "iPhone Safari/", ip: "10.0.0.31", last_seen_at: new Date(Date.now() - 26 * 3600_000).toISOString(), created_at: new Date().toISOString(), current: false }] }; }
+    case "users": { const u = byId("users", id)!, kind = ["parent", "student"].includes(u.role) ? "students" : "staff", q = (p.get("q") ?? "").toLowerCase(); return rows(kind).map((r) => ({ id: r.id, label: label(kind, r.id) })).filter((r) => r.label.toLowerCase().includes(q)).slice(0, 30); }
     case "files": return "This is a sample attachment from the EduSphere demo.";
   }
   if (is(/^\/pictures$/)) return { url: b.picture };
@@ -227,6 +228,7 @@ function answer(role: string, method: string, url: URL, b: Body): unknown {
   if (is(/^\/students\/move$/)) { const leaving = ["transfer", "withdrawal", "graduation"].includes(b.kind); if (!leaving && !b.to_section_id) stop("Choose the new section.", 422); for (const s of b.student_ids) { const old = byId("students", s)!; add("student_movements", { student_id: s, kind: b.kind, from_section_id: old.section_id, to_section_id: leaving ? null : b.to_section_id, date: TODAY, note: b.note ?? null }); edit("students", s, leaving ? { status: { transfer: "transferred", withdrawal: "withdrawn", graduation: "graduated" }[b.kind as string] } : { section_id: b.to_section_id }); } return { moved: b.student_ids.length }; }
   if (is(/^\/registrations\/\d+\/(approve|reject)$/)) return edit("users", id, { status: parts[2] === "approve" ? "active" : "rejected", role: b.role });
   if (is(/^\/users\/\d+\/(disable|enable)$/)) return edit("users", id, { status: parts[2] === "disable" ? "disabled" : "active" });
+  if (is(/^\/users\/\d+\/link$/)) return {};
   if (is(/^\/users\/\d+\/unlock$/)) { roll.set("unlocked", "1"); return {}; }
   if (is(/^\/inbox\/read$/)) { inbox = inbox.map((i) => ({ ...i, read: true })); return {}; }
   if (is(/^\/notifications\/send$/)) { const people = b.section_id ? inSection(b.section_id).length : ({ everyone: 5054, staff: 138, teachers: 126, parents: 2458, students: STUDENTS } as Record<string, number>)[b.audience]; add("notifications", { title: b.title, body: b.body, channel: b.channel, audience: b.audience, sent: people, failed: 0 }); return { people }; }

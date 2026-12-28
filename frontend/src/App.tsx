@@ -2,13 +2,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileQuestion } from "lucide-react";
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { api, ApiError, type Meta } from "@/api";
+import { api, ApiError, demo, type Meta } from "@/api";
 import { Empty, PageHeader } from "@/app/kit";
 import { RecordList } from "@/app/RecordList";
 import { HOME, Shell } from "@/app/Shell";
 import { Button } from "@/components/ui/button";
 import { ICONS } from "@/lib/catalog";
 import { MetaContext, useMeta, YearProvider } from "@/lib/core";
+import { rememberSignIn } from "@/lib/tab";
 import { cn } from "@/lib/utils";
 import { Forgot, Register, Reset, SignIn } from "@/pages/Auth";
 import { PANELS } from "@/pages/panels";
@@ -33,6 +34,8 @@ export default function App() {
     window.addEventListener("signed-out", out);
     return () => window.removeEventListener("signed-out", out);
   }, [client]);
+
+  useEffect(() => { if (meta && !demo.role()) rememberSignIn(); }, [meta]);
 
   if (error instanceof ApiError && error.status === 401) {
     const done = () => { if (pathname === "/login") go("/dashboard", { replace: true }); client.clear(); refetch(); };

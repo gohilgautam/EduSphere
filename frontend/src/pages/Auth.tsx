@@ -7,16 +7,18 @@ import { api, ApiError } from "@/api";
 import campus from "@/assets/photos/campus.jpg";
 import { PasswordInput, SmartForm, type FormField, type Step } from "@/app/form";
 import { Logo } from "@/app/kit";
+import { LanguageButton } from "@/app/LanguageButton";
 import { ThemeButton } from "@/app/ThemeButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { t } from "@/i18n";
 
 function Frame({ heading, about, error, children, foot }: { heading: string; about?: string; error?: string; children: ReactNode; foot: ReactNode }) {
   return (
     <main className="grid min-h-dvh bg-card lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
       <div className="flex flex-col px-5 py-6 sm:px-10">
-        <div className="flex items-center justify-between"><Link to="/" aria-label="EduSphere home"><Logo /></Link><ThemeButton /></div>
+        <div className="flex items-center justify-between"><Link to="/" aria-label="EduSphere home"><Logo /></Link><span className="flex"><LanguageButton /><ThemeButton /></span></div>
         <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="m-auto w-full max-w-sm py-10">
           <h1 className="text-2xl font-semibold">{heading}</h1>{about && <p className="mt-1.5 text-muted-foreground">{about}</p>}
           {error && <p role="alert" className="mt-4 rounded-lg border border-red-600/25 bg-red-600/8 px-4 py-3 text-sm font-medium text-bad">{error}</p>}
@@ -29,7 +31,7 @@ function Frame({ heading, about, error, children, foot }: { heading: string; abo
     </main>
   );
 }
-const Back = <Link to="/login" className="inline-flex items-center gap-1"><ArrowLeft className="size-4" />Back to sign in</Link>;
+const Back = () => <Link to="/login" className="inline-flex items-center gap-1"><ArrowLeft className="size-4" />Back to sign in</Link>;
 
 type CodeStep = { step: "code"; token: string; email: string; wait: number };
 /** Administrators also enter a code from their email. The server counts the tries and the minute between codes. */
@@ -44,7 +46,7 @@ function EnterCode({ start, onDone, onBack }: { start: CodeStep; onDone: () => v
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
   const fail = (x: unknown, stop: number[]) => {
     const { message } = x as Error;
-    toast.error(message);
+    toast.error(t(message));
     if (x instanceof ApiError && stop.includes(x.status)) return onBack(message);
     setError(message); setBusy(false);
   };
@@ -58,7 +60,7 @@ function EnterCode({ start, onDone, onBack }: { start: CodeStep; onDone: () => v
     try {
       const r = await api.post<CodeStep>("/auth/login/resend", { token });
       setToken(r.token); setCode(""); setNow(Date.now()); setUntil(Date.now() + r.wait * 1000); setBusy(false);
-      toast.success("New code sent");
+      toast.success(t("New code sent"));
     } catch (x) { fail(x, [401]); }
   };
   return (
@@ -96,7 +98,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
 function OneForm({ heading, about, fields, steps, submit, send }: { heading: string; about?: string; fields?: FormField[]; steps?: Step[]; submit: string; send: (v: any) => Promise<{ message: string }> }) {
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
-  return <Frame heading={heading} about={done ? undefined : about} error={error} foot={Back}>
+  return <Frame heading={heading} about={done ? undefined : about} error={error} foot={<Back />}>
     {done ? <p className="rounded-lg bg-emerald-600/12 px-4 py-3 text-good">{done}</p> : <SmartForm fields={fields} steps={steps} submit={submit} onSubmit={async (v) => { setError(""); try { setDone((await send(v)).message); } catch (e) { setError((e as Error).message); } }} />}</Frame>;
 }
 const password: FormField = { name: "password", label: "New password", type: "password", required: true, min: 10, help: "At least 10 characters" };

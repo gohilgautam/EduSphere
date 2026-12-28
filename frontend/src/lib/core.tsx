@@ -3,6 +3,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { api, demo, query, type List, type Meta, type Module, type Row } from "@/api";
+import { locale, t } from "@/i18n";
 
 export const MetaContext = createContext<Meta>(null!);
 export const useMeta = () => useContext(MetaContext);
@@ -13,13 +14,18 @@ export const initials = (name: string) =>
 /** The logo is shown as a picture, so its name shouldn't say "url". */
 export const labelOf = (f: { name: string; label: string }) => (f.name === "logo_url" ? "Logo" : f.label);
 
-const dateOnly = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
-const dateTime = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+/** One formatter for each language, made when it is first needed. */
+const dates = (options: Intl.DateTimeFormatOptions) => {
+  const made: Record<string, Intl.DateTimeFormat> = {};
+  return (d: Date) => (made[locale() ?? ""] ??= new Intl.DateTimeFormat(locale(), options)).format(d);
+};
+const dateOnly = dates({ day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const dayMonth = dates({ day: "numeric", month: "short", timeZone: "UTC" });
+const dateTime = dates({ day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 const utc = (v: string) => new Date(`${v.slice(0, 10)}T00:00:00Z`);
-export const showDate = (v: string) => dateOnly.format(utc(v));
-export const showDay = (v: string) => dayMonth.format(utc(v));
-export const showTime = (v: string) => dateTime.format(new Date(v));
+export const showDate = (v: string) => dateOnly(utc(v));
+export const showDay = (v: string) => dayMonth(utc(v));
+export const showTime = (v: string) => dateTime(new Date(v));
 /** Local calendar day as YYYY-MM-DD. */
 export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -27,7 +33,7 @@ export function useMoney() {
   const currency = useMeta().school?.currency ?? "INR";
   return (v: number, compact = false) => {
     try {
-      return new Intl.NumberFormat(undefined, { style: "currency", currency, ...(compact ? { notation: "compact", maximumFractionDigits: 1 } : { minimumFractionDigits: v % 1 ? 2 : 0 }) }).format(v);
+      return new Intl.NumberFormat(locale(), { style: "currency", currency, ...(compact ? { notation: "compact", maximumFractionDigits: 1 } : { minimumFractionDigits: v % 1 ? 2 : 0 }) }).format(v);
     } catch { return `${currency} ${v.toFixed(2)}`; }
   };
 }
@@ -69,11 +75,11 @@ export function useRun() {
   return async (work: () => Promise<unknown>, done?: string | ((r: any) => string)) => {
     try {
       const result = await work();
-      if (done) toast.success(typeof done === "string" ? done : done(result));
+      if (done) toast.success(t(typeof done === "string" ? done : done(result)));
       await client.invalidateQueries();
       return true;
     } catch (e) {
-      toast.error((e as Error).message);
+      toast.error(t((e as Error).message));
       return false;
     }
   };

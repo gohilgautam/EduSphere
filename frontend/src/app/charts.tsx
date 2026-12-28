@@ -2,13 +2,14 @@ import { BarChart3, Table2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
+import { locale, t } from "@/i18n";
 import { useCalm } from "@/lib/prefs";
 import { Loading, None, Panel } from "./kit";
 
 type Point = Record<string, string | number>;
 type Series = { key: string; name: string; color: string };
 type Fmt = (v: number) => string;
-const plain: Fmt = (v) => v.toLocaleString();
+const plain: Fmt = (v) => v.toLocaleString(locale());
 const axis = { stroke: "var(--muted-foreground)", fontSize: 12, tickLine: false, axisLine: false } as const;
 
 function Tip({ active, payload, label, format }: any) {
@@ -66,7 +67,7 @@ export function Bars({ data, x, series, format = plain, axisFormat, ...card }: {
   const calm = useCalm();
   // Many long names collide under upright bars, so those charts lie on their side.
   const flat = data.length > 4 && data.some((d) => String(d[x]).length > 4);
-  const names = { dataKey: x, interval: 0, ...axis } as const, short = (n: number) => (v: string) => (String(v).length > n ? `${String(v).slice(0, n - 1)}…` : v);
+  const names = { dataKey: x, interval: 0, ...axis } as const, short = (n: number) => (v: string) => { const s = t(String(v)); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
   return (
     <ChartCard {...card} head={[title(x), ...series.map((s) => s.name)]} rows={data.map((d) => [d[x], ...series.map((s) => format(Number(d[s.key])))])}>
       <Legend series={series} />

@@ -21,18 +21,19 @@ export type FormField = Omit<Partial<Field>, "type"> & { name: string; label: st
   /** Readable names for the choices. */ names?: Record<string, string>;
   /** Other fields to empty when this one changes. */ clears?: string[];
   /** For a linked record: the school to search in, or null while none is chosen. */ school?: (values: Values) => string | null;
+  /** For a linked record: where to search, instead of the list named in `ref`. */ source?: string;
 };
 type Values = Record<string, any>;
 
 /** Search-as-you-type picker for a linked record. */
-export function Picker({ list, value, label, onChange, id, invalid, className, school }: {
-  list: string; value: number | null; label?: string; onChange: (id: number | null, label?: string) => void; id?: string; invalid?: boolean; className?: string; school?: string | null;
+export function Picker({ list, value, label, onChange, id, invalid, className, school, source = `/r/${list}/options` }: {
+  source?: string; list: string; value: number | null; label?: string; onChange: (id: number | null, label?: string) => void; id?: string; invalid?: boolean; className?: string; school?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [picked, setPicked] = useState(label);
   const { data, error } = useQuery({
-    queryKey: ["options", list, text, ...(school ? [school] : [])], queryFn: () => api.get<{ id: number; label: string }[]>(`/r/${list}/options${query({ q: text })}`, school ?? undefined),
+    queryKey: ["options", source, text, ...(school ? [school] : [])], queryFn: () => api.get<{ id: number; label: string }[]>(`${source}${query({ q: text })}`, school ?? undefined),
     enabled: open, placeholderData: keepPreviousData,
   });
   return (
@@ -143,7 +144,7 @@ function Control({ f, id, v, set, labels, invalid, school }: { school?: string |
   switch (f.type) {
     case "text": return <Textarea {...common} rows={4} value={v ?? ""} onChange={(e) => set(e.target.value)} />;
     case "choice": return <Choice id={id} invalid={invalid} value={v ?? ""} options={f.choices!} names={f.names} empty={f.required ? undefined : "None"} onChange={(x) => set(x || null)} />;
-    case "ref": return <Picker key={school} school={school} id={id} invalid={invalid} list={f.ref!} value={v ?? null} label={labels[f.name]} onChange={set} />;
+    case "ref": return <Picker key={school} school={school} source={f.source} id={id} invalid={invalid} list={f.ref!} value={v ?? null} label={labels[f.name]} onChange={set} />;
     case "file": return <FileInput id={id} value={v ?? null} name={labels[f.name]} onChange={set} />;
     case "bool": return <Switch id={id} checked={!!v} onCheckedChange={set} />;
     case "int": case "decimal": return <Input {...common} type="number" inputMode="decimal" step={f.type === "int" ? 1 : 0.01} value={v ?? ""} onChange={(e) => set(e.target.value === "" ? null : Number(e.target.value))} />;

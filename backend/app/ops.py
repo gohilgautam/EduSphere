@@ -18,7 +18,7 @@ from .access import (ACTIONS, DEFAULTS, LETTER, MODULES, PERSONAL, PLATFORM_ONLY
                      my_residents, my_staff, my_students, scoped, taught_sections)
 from .auth import end_sessions, reset_link
 from .config import get_settings
-from .crud import field_specs, with_labels
+from .crud import field_specs, label, with_labels
 from .db import Session, SessionLocal, get_db
 from .messaging import try_send
 from .pictures import photos
@@ -69,7 +69,9 @@ def dashboard(ctx: Ctx = User):
     db, today = ctx.db, ctx.today
     if ctx.school_id is None:
         return {"stats": [{"label": "Schools", "value": _count(ctx, m.School)},
-                          {"label": "Accounts", "value": _count(ctx, m.User)}], "tasks": [], "attendance": []}
+                          {"label": "Accounts", "value": _count(ctx, m.User)}],
+                "tasks": [{"module": "registration", "count": n, "text": "accounts to activate"}]
+                if (n := _count(ctx, m.User, m.User.status == "pending")) else [], "attendance": []}
     stats, tasks, attendance = [], [], []
     if ctx.can("students"):
         stats.append({"label": "Active students", "value": _count(ctx, m.Student, m.Student.status == "active"),
@@ -115,6 +117,62 @@ def _target(ctx, user_id) -> m.User:
     user = ctx.get(m.User, user_id, lock=True)
     _user(ctx, user, {})
     return user
+
+
+def _record_model(user):
+    """What an account can be linked to: a parent's child, a student's own record, or a staff record."""
+    if user.role == "super_admin":
+        raise HTTPException(422, "A super administrator doesn't have a school record.")
+    return m.Student if user.role in ("student", "parent") else m.Staff
+
+
+def _link(ctx, user, record_id) -> None:
+    """Connect an account to a record in the same school. This decides what the person can see."""
+    M = _record_model(user)
+    row = ctx.db.scalar(select(M).where(M.id == record_id, M.school_id == user.school_id).with_for_update())
+    if row is None:
+        raise HTTPException(404, "Record not found.")
+    if user.role == "parent":
+        G = m.Guardian
+        if ctx.db.scalar(select(G.id).where(G.user_id == user.id, G.student_id == row.id)):
+            raise HTTPException(409, "This parent is already linked to that child.")
+        ctx.db.add(G(school_id=user.school_id, student_id=row.id, name=user.full_name, phone=user.phone,
+                     email=user.email, user_id=user.id, relationship="guardian"))
+        return
+    if row.user_id:
+        raise HTTPException(409, "That student already has an account." if M is m.Student
+                            else "That staff member already has an account.")
+    if ctx.db.scalar(select(M.id).where(M.user_id == user.id)):
+        raise HTTPException(409, "This account is already linked to a record.")
+    row.user_id = user.id
+
+
+@router.get("/users/{user_id}/records", tags=["accounts"])
+def linkable_records(user_id: int, q: str | None = None, ctx: Ctx = User):
+    """Names an account could be linked to. Super administrators can't open student lists, so this gives names only."""
+    if not ctx.can("users", "edit"):
+        ctx.need("registration", "approve")
+    user = ctx.get(m.User, user_id)
+    M = _record_model(user)
+    stmt = select(M).where(M.school_id == user.school_id, M.status == "active")
+    if user.role != "parent":
+        stmt = stmt.where(M.user_id.is_(None))
+    if q:
+        stmt = stmt.where(or_(*[getattr(M, f).icontains(q, autoescape=True) for f in M.__label__]))
+    return [{"id": r.id, "label": label(r)} for r in ctx.db.scalars(stmt.order_by(M.full_name).limit(50))]
+
+
+class LinkRecord(BaseModel):
+    record_id: int
+
+
+@router.post("/users/{user_id}/link", status_code=204, tags=["accounts"])
+def link_record(user_id: int, body: LinkRecord, ctx: Ctx = User):
+    ctx.need("users", "edit")
+    user = _target(ctx, user_id)
+    _link(ctx, user, body.record_id)
+    ctx.log("account linked", "users", user.id, {"record": body.record_id})
+    ctx.db.commit()
 
 
 @router.post("/users/{user_id}/{op}", tags=["accounts"])
@@ -183,20 +241,9 @@ def activate(user_id: int, decision: Literal["approve", "reject"], body: Activat
     if decision == "approve":
         old, user.role = user.role, body.role
         _user(ctx, user, {"role": old} if old != user.role else {})
-        if body.student_id and user.role == "parent":
-            student = ctx.get(m.Student, body.student_id)
-            ctx.db.add(m.Guardian(school_id=user.school_id, student_id=student.id, name=user.full_name,
-                                  phone=user.phone, email=user.email, user_id=user.id, relationship="guardian"))
-        elif body.student_id and user.role == "student":
-            student = ctx.get(m.Student, body.student_id, lock=True)
-            if student.user_id:
-                raise HTTPException(409, "That student already has an account.")
-            student.user_id = user.id
-        elif body.staff_id and user.role not in ("student", "parent"):
-            staff = ctx.get(m.Staff, body.staff_id, lock=True)
-            if staff.user_id:
-                raise HTTPException(409, "That staff member already has an account.")
-            staff.user_id = user.id
+        record_id = body.student_id if user.role in ("student", "parent") else body.staff_id
+        if record_id:
+            _link(ctx, user, record_id)
     user.status = "active" if decision == "approve" else "rejected"
     ctx.log("activate" if decision == "approve" else "reject registration", "users", user.id, {"role": user.role})
     ctx.db.commit()

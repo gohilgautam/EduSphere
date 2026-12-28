@@ -14,6 +14,7 @@ import { Avatar, Empty, Grid, Line, Load, Modal, More, None, Panel, Rows, Stats,
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { locale } from "@/i18n";
 import { ROLES } from "@/lib/catalog";
 import { dayKey, showDate, showDay, showTime, title, useCan, useDemo, useListInfo, useMeta, useMoney, useAllRows, useRows, useRun, useYear } from "@/lib/core";
 import { cn } from "@/lib/utils";
@@ -27,14 +28,14 @@ function Welcome({ about, quick = [], photo }: { about: string; quick?: Quick[];
   const { user, today } = useMeta();
   const can = useCan();
   const hour = new Date().getHours();
-  const day = new Date(`${today}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const day = new Date(`${today}T00:00:00Z`).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const actions = quick.filter((x) => can(x.module, x.action ?? "view"));
   return (
     <section className={cn("relative overflow-hidden rounded-xl", photo ? "bg-[#0c1b36] text-white" : "")}>
       {photo && <><img src={campus} alt="" className="absolute inset-y-0 right-0 h-full w-full object-cover object-[50%_42%] sm:w-3/5" /><div aria-hidden className="absolute inset-0 bg-[#0c1b36]/80 sm:bg-transparent sm:bg-linear-to-r sm:from-[#0c1b36] sm:from-42% sm:to-[#0c1b36]/10" /></>}
       <div className={cn("relative", photo && "p-5 sm:p-7")}>
         <p className={cn("text-sm", photo ? "text-slate-200" : "text-muted-foreground")}>{day}</p>
-        <h1 className="mt-1 text-2xl font-semibold sm:text-[1.75rem]">Good {hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}, {user.name}</h1>
+        <h1 className="mt-1 text-2xl font-semibold sm:text-[1.75rem]">{hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}, {user.name}</h1>
         <p className={cn("mt-1 max-w-xl", photo ? "text-slate-200" : "text-muted-foreground")}>{about}</p>
         {actions.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{actions.map((x, i) => (
           <Button key={x.label} asChild variant={i ? "outline" : "default"} className={photo ? (i ? "border-white/25 bg-[#0c1b36]/75 text-white hover:bg-white/15 hover:text-white dark:bg-[#0c1b36]/75" : "bg-white text-[#0c1b36] hover:bg-slate-100") : i ? "bg-card" : ""}><Link to={x.to}><x.icon />{x.label}</Link></Button>))}</div>}
@@ -84,7 +85,7 @@ function MoneyChart({ className }: { className?: string }) {
   const { year, past } = useYear();
   const can = useCan(), money = useMoney();
   const [y, mth] = (past ? year!.end_date : today).split("-").map(Number);
-  const months = Array.from({ length: 6 }, (_, i) => { const a = new Date(y, mth - 6 + i, 1), b = new Date(y, mth - 5 + i, 0); return { name: a.toLocaleDateString(undefined, { month: "short" }), start: dayKey(a), end: dayKey(b) }; });
+  const months = Array.from({ length: 6 }, (_, i) => { const a = new Date(y, mth - 6 + i, 1), b = new Date(y, mth - 5 + i, 0); return { name: a.toLocaleDateString(locale(), { month: "short" }), start: dayKey(a), end: dayKey(b) }; });
   const allowed = can("accounting");
   const r = useQueries({ queries: months.map((x) => { const path = `/accounting/statement${query({ start: x.start, end: x.end })}`; return { queryKey: [path], queryFn: () => api.get<StatementData>(path), enabled: allowed, staleTime: 60_000 }; }) });
   if (!allowed) return null;
@@ -136,7 +137,7 @@ function SuperAdmin() {
   return <Page><Welcome photo about={school ? `You're viewing ${school.name}. Choose All schools above to see the whole platform.` : "Schools, administrators and platform security."} quick={[
     { to: "/m/school_profile?new=1", label: "Add school", icon: School, module: "school_profile", action: "create" }, { to: "/m/users?new=1", label: "Add account", icon: UserPlus, module: "users", action: "create" }, { to: "/m/backup", label: "Back up", icon: ShieldCheck, module: "backup" }]} />
     <Load<Overview> path="/dashboard" rows={2}>{(d) => <OverviewStats d={d} />}</Load>
-    <Grid><Trend heading="Sign-ins" about="Last 7 days" x="day" dataKey="count" name="Sign-ins" loading={logs.loading} data={days.map((d) => ({ day: d.toLocaleDateString(undefined, { weekday: "short" }), count: logs.items.filter((l) => dayKey(new Date(l.created_at)) === dayKey(d)).length }))} />
+    <Grid><Trend heading="Sign-ins" about="Last 7 days" x="day" dataKey="count" name="Sign-ins" loading={logs.loading} data={days.map((d) => ({ day: d.toLocaleDateString(locale(), { weekday: "short" }), count: logs.items.filter((l) => dayKey(new Date(l.created_at)) === dayKey(d)).length }))} />
       <Bars heading="Accounts by role" x="role" loading={users.loading} data={roles.map(([role, count]) => ({ role, count }))} series={[{ key: "count", name: "Accounts", color: "var(--chart-1)" }]} />
       <Latest heading="Schools" list="schools" params={{}} icon={Building2} to="/m/school_profile" empty="No schools yet." main={(r) => r.name} sub={(r) => `Code ${r.code}`} side={(r) => <Status value={r.is_active ? "active" : "disabled"} />} /><Activity /></Grid></Page>;
 }
@@ -149,8 +150,8 @@ function Headlines({ d }: { d: Overview }) {
   const of = (label: string) => d.stats.find((s) => s.label === label)?.value, present = String(of("Present today") ?? ""), fees = month?.income.find((l) => l.category === "Student fees")?.amount ?? 0, due = Number(of("Fees overdue") ?? 0);
   return <Stats items={[
     { label: "Total students", value: Number(of("Active students") ?? 0), icon: GraduationCap, to: "/m/students", note: "Currently enrolled" },
-    { label: "Total teachers", value: teachers.total, icon: Users, to: "/m/staff", note: `${Number(of("Active staff") ?? 0).toLocaleString()} staff in total` },
-    { label: "Today's attendance", ...(/\d/.test(present) ? { value: parseFloat(present), format: (v: number) => `${present.includes(".") ? v.toFixed(1) : Math.round(v)}%` } : { value: null }), icon: CalendarCheck, to: "/m/student_attendance", note: d.attendance.at(-1)?.date === today ? `${d.attendance.at(-1)!.present.toLocaleString()} of ${d.attendance.at(-1)!.marked.toLocaleString()} present` : "Not taken yet" },
+    { label: "Total teachers", value: teachers.total, icon: Users, to: "/m/staff", note: `${Number(of("Active staff") ?? 0).toLocaleString(locale())} staff in total` },
+    { label: "Today's attendance", ...(/\d/.test(present) ? { value: parseFloat(present), format: (v: number) => `${present.includes(".") ? v.toFixed(1) : Math.round(v)}%` } : { value: null }), icon: CalendarCheck, to: "/m/student_attendance", note: d.attendance.at(-1)?.date === today ? `${d.attendance.at(-1)!.present.toLocaleString(locale())} of ${d.attendance.at(-1)!.marked.toLocaleString(locale())} present` : "Not taken yet" },
     ...(can("accounting") ? [{ label: "Fees collected this month", value: fees, format: (v: number) => money(v, v >= 1e5), icon: Wallet, to: "/m/payments", note: `${money(due, due >= 1e5)} overdue` }] : [])]} />;
 }
 function StudentSplit() {
@@ -169,9 +170,9 @@ function EventsCard() {
   if (!next.allowed) return null;
   return <Panel heading="Upcoming events" action={<More to="/calendar">Calendar</More>}>
     <Calendar className="mx-auto" onDayClick={(d) => go(`/calendar?day=${dayKey(d)}`)} month={month} onMonthChange={setMonth} modifiers={{ today: now, event: inMonth.items.map((e) => new Date(e.starts_at)) }} modifiersClassNames={{ event: "[&>button]:after:absolute [&>button]:after:bottom-1 [&>button]:after:size-1.5 [&>button]:after:rounded-full [&>button]:after:bg-chart-2" }} />
-    <div className="mt-3 border-t pt-3">{next.items.length ? <Rows>{next.items.map((e) => <li key={e.id} className="flex items-center gap-3 py-2 text-sm"><DateChip v={e.starts_at} /><span className="min-w-0"><b className="block truncate font-medium">{e.title}</b><span className="text-muted-foreground">{[new Date(e.starts_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }), e.location].filter(Boolean).join(", ")}</span></span></li>)}</Rows> : <None>No events are planned.</None>}</div></Panel>;
+    <div className="mt-3 border-t pt-3">{next.items.length ? <Rows>{next.items.map((e) => <li key={e.id} className="flex items-center gap-3 py-2 text-sm"><DateChip v={e.starts_at} /><span className="min-w-0"><b className="block truncate font-medium">{e.title}</b><span className="text-muted-foreground">{[new Date(e.starts_at).toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" }), e.location].filter(Boolean).join(", ")}</span></span></li>)}</Rows> : <None>No events are planned.</None>}</div></Panel>;
 }
-const DateChip = ({ v }: { v: string }) => { const d = new Date(v); return <span className="grid w-11 shrink-0 rounded-lg border py-1 text-center leading-tight"><span className="text-[11px] font-medium text-muted-foreground">{d.toLocaleDateString(undefined, { month: "short" })}</span><b className="font-semibold">{d.getDate()}</b></span>; };
+const DateChip = ({ v }: { v: string }) => { const d = new Date(v); return <span className="grid w-11 shrink-0 rounded-lg border py-1 text-center leading-tight"><span className="text-[11px] font-medium text-muted-foreground">{d.toLocaleDateString(locale(), { month: "short" })}</span><b className="font-semibold">{d.getDate()}</b></span>; };
 function Admissions({ className }: { className?: string }) {
   const r = useRows("applications", { size: 6, sort: "-created_at" });
   if (!r.allowed) return null;

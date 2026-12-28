@@ -7,6 +7,7 @@ import classroom from "@/assets/photos/classroom.jpg";
 import desk from "@/assets/photos/desk.jpg";
 import library from "@/assets/photos/library.jpg";
 import { Logo } from "@/app/kit";
+import { LanguageButton } from "@/app/LanguageButton";
 import { ThemeButton } from "@/app/ThemeButton";
 import { Button } from "@/components/ui/button";
 import { AREAS, ICONS } from "@/lib/catalog";
@@ -31,7 +32,7 @@ export default function Landing() {
     <div className="min-h-dvh overflow-x-clip">
       <header className="sticky top-0 z-30 border-b bg-card"><nav aria-label="Main" className="mx-auto flex h-16 max-w-7xl items-center gap-1 px-5 sm:gap-2">
         <Logo className="mr-auto" />{[["Product", "#product"], ["Modules", "#modules"], ["Demo", "#demo"]].map(([name, to]) => <a key={to} href={to} className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent max-md:hidden">{name}</a>)}
-        <ThemeButton /><Button asChild><Link to="/login">Sign in</Link></Button></nav></header>
+        <LanguageButton /><ThemeButton /><Button asChild><Link to="/login">Sign in</Link></Button></nav></header>
       <main>
         <section className="border-b bg-linear-to-b from-[#dcebfa] to-[#f3f6f3] dark:from-[#101d38] dark:to-[#0b1424]"><div className="mx-auto grid max-w-[1500px] items-center lg:min-h-[calc(100dvh-8rem)] lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.35fr)]">
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }} className="px-5 pt-12 lg:py-16 lg:pl-12">

@@ -9,6 +9,7 @@ import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, C
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { t } from "@/i18n";
 import { groupOf, ICONS, NAV, ROLES } from "@/lib/catalog";
 import { showTime, title, useCan, useDemo, useListInfo, useMeta, useRows, useYear } from "@/lib/core";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,7 @@ import { useMarkRead, type Message } from "@/pages/panels";
 import { Choice } from "./form";
 import { Act, Avatar, Load, Loading, None } from "./kit";
 import { REPORTS } from "./reports";
+import { LanguageButton } from "./LanguageButton";
 import { ThemeButton } from "./ThemeButton";
 
 /** Modules whose page is the dashboard itself. */
@@ -60,7 +62,9 @@ function SideNav({ slim }: { slim?: boolean }) {
 
 function Brand({ slim, className }: { slim?: boolean; className?: string }) {
   const { school } = useMeta();
-  return <Link to="/dashboard" aria-label="Dashboard" className={cn("flex h-16 shrink-0 items-center gap-3 border-b border-nav-line px-4 text-white", slim && "justify-center px-0", className)}><img src="/icon.svg" alt="" className="size-9" />
+  const [failed, setFailed] = useState<string | null>(null);
+  const logo = school?.logo_url && school.logo_url !== failed ? school.logo_url : null;
+  return <Link to="/dashboard" aria-label="Dashboard" className={cn("flex h-16 shrink-0 items-center gap-3 border-b border-nav-line px-4 text-white", slim && "justify-center px-0", className)}><img src={logo ?? "/icon.svg"} alt="" onError={() => setFailed(logo)} className={cn("size-9", logo && "rounded-lg bg-white object-contain")} />
     {!slim && <span className="min-w-0 leading-tight"><span className="block truncate text-sm font-semibold">{school?.name ?? "All schools"}</span><span className="text-xs text-nav-text">EduSphere</span></span>}</Link>;
 }
 
@@ -71,7 +75,7 @@ function Finder({ open, setOpen }: { open: boolean; setOpen: (o: boolean) => voi
   const q = text.trim(), people = q.length > 1;
   const students = useRows("students", { q, size: 5 }, people && open), staff = useRows("staff", { q, size: 4 }, people && open);
   const pick = (to: string) => { setOpen(false); setText(""); go(to); };
-  const match = (i: Item) => !q || `${i.name} ${i.about ?? ""}`.toLowerCase().includes(q.toLowerCase());
+  const match = (i: Item) => !q || `${i.name} ${i.about ?? ""} ${t(i.name)}`.toLowerCase().includes(q.toLowerCase());
   const pages = groups.map((g) => ({ ...g, items: g.items.filter(match) })).filter((g) => g.items.length);
   return <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Search students, staff and pages" shouldFilter={false}><CommandInput placeholder="Search students, staff and pages" value={text} onValueChange={setText} /><CommandList className="max-h-[26rem]"><CommandEmpty>{students.loading || staff.loading ? "Searching…" : "Nothing matches."}</CommandEmpty>
     {people && students.items.length > 0 && <CommandGroup heading="Students">{students.items.map((s) => <CommandItem key={s.id} value={`s${s.id}`} onSelect={() => pick(`/people/students/${s.id}`)}><Avatar name={s.full_name} className="size-7" />{s.full_name}<span className="ml-auto text-muted-foreground">{s._labels?.section_id}</span></CommandItem>)}</CommandGroup>}
@@ -95,14 +99,14 @@ function Notifications() {
   const tasks = data?.tasks ?? [];
   return <Drop icon={Bell} label="Notifications" count={tasks.length}>{(close) => <><DropHead>Notifications</DropHead><ul className="max-h-96 divide-y overflow-y-auto">
     {tasks.map((t) => <li key={t.text}><Link to={`/m/${t.module}`} onClick={close} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-accent"><ClipboardCheck className="size-4 text-link" aria-hidden /><span className="flex-1 font-medium">{title(t.text)}</span><b className="tabular-nums">{t.count}</b></Link></li>)}
-    {news.items.map((a) => <li key={a.id} className="flex gap-3 px-4 py-3 text-sm"><Megaphone className="mt-0.5 size-4 shrink-0 text-good" aria-hidden /><span><b className="font-medium">{a.title}</b><span className="line-clamp-2 text-muted-foreground">{a.body}</span></span></li>)}
+    {news.items.map((a) => <li key={a.id} className="flex gap-3 px-4 py-3 text-sm"><Megaphone className="mt-0.5 size-4 shrink-0 text-good" aria-hidden /><span><b className="font-medium" translate="no">{a.title}</b><span translate="no" className="line-clamp-2 text-muted-foreground">{a.body}</span></span></li>)}
     {!tasks.length && !news.items.length && <li className="px-4"><None>Nothing new.</None></li>}</ul></>}</Drop>;
 }
 function Messages() {
   const { unread } = useMeta();
   const can = useCan(), mark = useMarkRead();
   return <Drop icon={Mail} label="Messages" count={unread}>{(close) => <><DropHead side={unread > 0 && <Act size="sm" variant="ghost" onClick={mark}><CheckCheck />Mark all as read</Act>}>Messages</DropHead>
-    <div className="max-h-96 overflow-y-auto px-4 py-1"><Load<Message[]> path="/inbox" rows={2}>{(items) => items.length ? <ul className="divide-y">{items.slice(0, 8).map((i) => <li key={i.id} className="py-3 text-sm"><p className="flex items-center gap-2 font-medium">{!i.read && <i className="size-2 shrink-0 rounded-full bg-primary" />}{i.title}</p><p className="line-clamp-2 text-muted-foreground">{i.body}</p><p className="mt-1 text-xs text-muted-foreground">{showTime(i.at)}</p></li>)}</ul> : <None>No messages yet.</None>}</Load></div>
+    <div className="max-h-96 overflow-y-auto px-4 py-1"><Load<Message[]> path="/inbox" rows={2}>{(items) => items.length ? <ul className="divide-y">{items.slice(0, 8).map((i) => <li key={i.id} className="py-3 text-sm"><p className="flex items-center gap-2 font-medium">{!i.read && <i className="size-2 shrink-0 rounded-full bg-primary" />}<span translate="no">{i.title}</span></p><p translate="no" className="line-clamp-2 text-muted-foreground">{i.body}</p><p className="mt-1 text-xs text-muted-foreground">{showTime(i.at)}</p></li>)}</ul> : <None>No messages yet.</None>}</Load></div>
     {can("notifications") && <div className="grid grid-flow-col border-t text-center text-sm font-medium"><Link to="/m/notifications" onClick={close} className="py-3 text-link hover:bg-accent">Open inbox</Link>{can("notifications", "create") && <Link to="/m/notifications?tab=Send" onClick={close} className="flex items-center justify-center gap-2 border-l py-3 text-link hover:bg-accent"><PenLine className="size-4" aria-hidden />Write message</Link>}</div>}</>}</Drop>;
 }
 
@@ -155,10 +159,10 @@ export function Shell({ children }: { children: ReactNode }) {
         <header className="no-print sticky top-0 z-20 flex h-16 items-center gap-1 border-b bg-card px-3 sm:gap-2 sm:px-6">
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={() => setMenu(true)}><Menu /></Button>
           <Crumbs /><span className="flex-1" />
-          <Button variant="outline" className="w-64 justify-start bg-background font-normal text-muted-foreground max-xl:w-44 max-md:hidden" onClick={() => setFinder(true)}><Search />Search<kbd className="ml-auto rounded border bg-card px-1.5 text-xs">Ctrl K</kbd></Button><Button variant="ghost" size="icon" className="md:hidden" aria-label="Search" onClick={() => setFinder(true)}><Search /></Button>
+          <Button variant="outline" className="w-44 justify-start bg-background font-normal text-muted-foreground max-md:hidden 2xl:w-64" onClick={() => setFinder(true)}><Search />Search<kbd className="ml-auto rounded border bg-card px-1.5 text-xs">Ctrl K</kbd></Button><Button variant="ghost" size="icon" className="md:hidden" aria-label="Search" onClick={() => setFinder(true)}><Search /></Button>
           {meta.user.role === "super_admin" && meta.schools.length > 0 && <Choice label="School" className="w-auto max-w-32 sm:max-w-52" empty="All schools" value={String(meta.school?.id ?? "")} options={meta.schools.map((s) => String(s.id))} names={Object.fromEntries(meta.schools.map((s) => [s.id, s.name]))} onChange={(v) => { schoolChoice.set(v); client.invalidateQueries(); }} />}
           {yearPicker("w-auto max-sm:hidden")}
-          <ThemeButton /><Notifications /><Messages />
+          <LanguageButton /><ThemeButton /><Notifications /><Messages />
           <DropdownMenu modal={false}><DropdownMenuTrigger asChild><Button variant="ghost" className="h-11 gap-2.5 px-1.5" aria-label="Account menu"><Avatar name={meta.user.name} photo={meta.user.photo} /><span className="text-left leading-tight max-xl:hidden"><span className="block text-sm font-semibold">{meta.user.name}</span><span className="text-xs font-normal text-muted-foreground">{title(meta.user.role)}</span></span><ChevronDown className="opacity-50 max-xl:hidden" aria-hidden /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56"><DropdownMenuLabel>{meta.user.name}<span className="block text-xs font-normal text-muted-foreground">{title(meta.user.role)}</span></DropdownMenuLabel><DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => go("/profile")}><UserRound />My profile</DropdownMenuItem><DropdownMenuItem onSelect={() => go("/profile?tab=security")}><ShieldCheck />Password and devices</DropdownMenuItem><DropdownMenuItem onSelect={() => go("/profile?tab=display")}><Settings />Display settings</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem onSelect={signOut}><LogOut />{demo.role() ? "Exit demo" : "Sign out"}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>

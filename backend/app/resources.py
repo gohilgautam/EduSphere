@@ -20,6 +20,8 @@ def _user(ctx, u, changed):
             raise HTTPException(403, "Only a super administrator can manage administrator accounts.")
     if u.id == ctx.user.id and "role" in changed:
         raise HTTPException(403, "You can't change your own role.")
+    if u.role == "super_admin" and (u.id is None or "role" in changed):  # `init` creates the only one
+        raise HTTPException(409, "There can be only one super administrator.")
     u.username = u.username.strip().lower()
     u.email = u.email.strip().lower() if u.email else None
     if u.role == "super_admin":

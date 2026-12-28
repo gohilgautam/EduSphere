@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { t } from "@/i18n";
 import { showTime, title, useCan, useMeta, useMoney, useRun } from "@/lib/core";
 import { cn } from "@/lib/utils";
 
@@ -197,8 +198,8 @@ function InboxPage() {
   const mark = useMarkRead();
   return <Load<Message[]> path="/inbox">{(items) => !items.length ? <Empty icon={Mail}>No messages.</Empty> : <>
     {items.some((i) => !i.read) && <Bar><Act variant="outline" onClick={mark}><CheckCheck />Mark all as read</Act></Bar>}
-    <div className="grid max-w-3xl gap-3">{items.map((i) => <article key={i.id} className={cn("soft rounded-2xl border bg-card p-5", !i.read && "border-primary/50")}><div className="flex justify-between gap-4"><h3 className="font-semibold">{i.title}</h3>{!i.read && <Status value="new">New</Status>}</div>
-      <p className="my-2 whitespace-pre-wrap">{i.body}</p><p className="text-sm text-muted-foreground">{showTime(i.at)}</p></article>)}</div></>}</Load>;
+    <div className="grid max-w-3xl gap-3">{items.map((i) => <article key={i.id} className={cn("soft rounded-2xl border bg-card p-5", !i.read && "border-primary/50")}><div className="flex justify-between gap-4"><h3 className="font-semibold" translate="no">{i.title}</h3>{!i.read && <Status value="new">New</Status>}</div>
+      <p className="my-2 whitespace-pre-wrap" translate="no">{i.body}</p><p className="text-sm text-muted-foreground">{showTime(i.at)}</p></article>)}</div></>}</Load>;
 }
 function SendMessage() {
   const run = useRun();
@@ -241,10 +242,10 @@ function Registrations() {
       {can("registration", "reject") && <Act size="sm" variant="outline" onClick={() => run(() => api.post(`/registrations/${r.id}/reject`, { role: r.role }), "Registration rejected")}>Reject</Act>}</div> }];
   return <Load<Row[]> path="/registrations">{(rows) => <>
     {rows.length ? <Records rows={rows} columns={columns} keyOf={(r) => r.id} /> : <Empty icon={BadgeCheck}>No accounts are waiting for activation.</Empty>}
-    {open && <Modal heading={`Activate ${open.full_name}`} about="Check this person's identity first. Linking a record decides what they can see." onClose={() => setOpen(null)}>
+    {open && <Modal heading={t(`Activate ${open.full_name}`)} about="Check this person's identity first. Linking a record decides what they can see." onClose={() => setOpen(null)}>
       <SmartForm submit="Activate account" fields={[
         { name: "role", label: "Role", type: "choice", required: true, default: open.role, choices: ["principal", "vice_principal", "accountant", "teacher", "receptionist", "librarian", "transport_manager", "hostel_warden", "parent", "student", ...(user.role === "super_admin" ? ["school_admin"] : [])] },
-        ...(["parent", "student"].includes(open.role) ? [{ name: "student_id", label: open.role === "parent" ? "Child" : "Student record", type: "ref" as const, ref: "students" }] : [{ name: "staff_id", label: "Staff record", type: "ref" as const, ref: "staff" }])]}
+        ...(["parent", "student"].includes(open.role) ? [{ name: "student_id", label: open.role === "parent" ? "Child" : "Student record", type: "ref" as const, ref: "students", source: `/users/${open.id}/records` }] : [{ name: "staff_id", label: "Staff record", type: "ref" as const, ref: "staff", source: `/users/${open.id}/records` }])]}
         onSubmit={async (v) => { if (await run(() => api.post(`/registrations/${open.id}/approve`, v), "Account activated")) setOpen(null); }} /></Modal>}</>}</Load>;
 }
 
