@@ -685,6 +685,13 @@ def by():
     return ref("users", False, readonly=True)
 
 
+class ChildClaim(InSchool, Base):
+    """The child a parent named when registering. The school checks it, then activation links the two."""
+    __tablename__ = "child_claims"
+    user_id = Column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
+    student_id = child("students")
+
+
 class StudentLeave(InSchool, Base):
     __tablename__ = "student_leaves"
     student_id = ref("students", optional=True)

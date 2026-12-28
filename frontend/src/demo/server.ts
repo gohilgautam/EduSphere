@@ -128,7 +128,7 @@ function dashboard(role: string) {
     { module: "payroll", count: count("payslips", "pending"), text: "payslips to approve" }, { module: "library", count: rows("loans").filter((l) => !l.returned_on && l.due_on < TODAY).length, text: "books overdue" }, { module: "inventory", count: rows("items").filter((i) => i.quantity <= i.reorder_level).length, text: "items to reorder" }].filter((t) => t.count && roles[role][t.module]);
   return { stats: all.filter((s) => roles[role][s.module]), tasks, attendance: roles[role].student_attendance ? trend : [] };
 }
-const registrations = () => rows("users").filter((u) => u.status === "pending");
+const registrations = () => rows("users").filter((u) => u.status === "pending").map((u, i): Row => ({ ...u, child: u.role === "parent" ? { id: 2 + i, label: label("students", 2 + i) } : null }));
 
 function statement(start: string, end: string) {
   const inside = (d: string) => d >= start && d <= end, sums: Record<string, Record<string, number>> = { income: {}, expense: {} };

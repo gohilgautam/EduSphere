@@ -75,6 +75,10 @@ fictional school that runs only in the browser and never reads or changes the da
 Super administrator, school administrator, principal, vice principal, accountant, teacher, receptionist, librarian,
 transport manager, hostel warden, parent and student.
 
+Parents, students and teachers can also register themselves with the school code. A parent first chooses their child's
+grade and enters the student ID (the admission number). Both must match an active student before they can continue.
+The school then checks each request under **Registration and activation**, where the child is already filled in.
+
 Each role has default permissions in `backend/app/access.py`. Everyone signs in with a username and password.
 Administrators also enter an emailed code once [email is set up](#optional-services).
 

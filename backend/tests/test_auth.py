@@ -50,19 +50,57 @@ def test_everyone_signs_in_with_only_a_password(anon):
 
 def test_registration_waits_for_the_school(anon, as_user, first):
     body = {"school_code": "demo", "full_name": "New Parent", "username": "new.parent", "password": "long-enough-pw",
-            "role": "parent"}
+            "role": "parent", "student_no": " s0003 "}
+    grades = {g["name"]: g["id"] for g in anon.get("/api/auth/school?code=DEMO").json()["grades"]}
+    assert list(grades) == ["Grade 5", "Grade 6"]
+    assert anon.post("/api/auth/register", json=body).status_code == 422  # no grade
+    body["class_id"] = grades["Grade 5"]
     assert anon.post("/api/auth/register", json={**body, "role": "school_admin"}).status_code == 422
     assert anon.post("/api/auth/register", json=body).status_code == 201
     assert login(anon, "new.parent", "long-enough-pw").status_code == 403
     admin = as_user("school_admin")
     pending = next(x for x in admin.get("/api/registrations").json() if x["username"] == "new.parent")
     child = first(admin, "students", full_name="Kabir Singh")
+    assert pending["child"] == {"id": child["id"], "label": "Kabir Singh (S0003)"}
     url = f"/api/registrations/{pending['id']}/approve"
     assert admin.post(url, json={"role": "school_admin"}).status_code == 403
     assert admin.post(url, json={"role": "parent", "student_id": child["id"]}).status_code == 200
     assert login(anon, "new.parent", "long-enough-pw").json()["step"] == "done"
     assert [s["full_name"] for s in anon.get("/api/portal").json()["children"] for s in [s["student"] | {
         "full_name": s["student"]["name"]}]] == ["Kabir Singh"]
+
+
+def test_parent_must_know_the_grade_and_student_id(anon, db, monkeypatch):
+    from app import auth
+    monkeypatch.setattr(auth, "client_ip", lambda request: "203.0.113.9")
+    grades = {g["name"]: g["id"] for g in anon.get("/api/auth/school?code=demo").json()["grades"]}
+    assert anon.get("/api/auth/school?code=nope").status_code == 422
+    body = {"school_code": "demo", "class_id": grades["Grade 5"], "student_no": "S0004"}
+
+    def check(**change):
+        return anon.post("/api/auth/register/child", json=body | change)
+    assert check().status_code == 204
+    wrong = [check(class_id=grades["Grade 6"]), check(student_no="S9999"), check(school_code="other")]
+    assert {r.status_code for r in wrong} == {422} and len({r.text for r in wrong}) == 1
+    person = {"full_name": "Wrong Parent", "username": "wrong.parent", "password": "long-enough-pw", "role": "parent"}
+    assert anon.post("/api/auth/register", json=body | person | {"student_no": "S9999"}).status_code == 422
+    assert user(db, "wrong.parent") is None
+    for _ in range(auth.CHILD_TRIES - 4):
+        assert check(student_no="S9999").status_code == 422
+    assert check().status_code == 429  # even the right answer waits
+
+
+def test_rejected_parent_leaves_no_claim(anon, as_user, db):
+    grade = anon.get("/api/auth/school?code=demo").json()["grades"][0]["id"]
+    body = {"school_code": "demo", "class_id": grade, "student_no": "S0004", "full_name": "Not Family",
+            "username": "not.family", "password": "long-enough-pw", "role": "parent"}
+    assert anon.post("/api/auth/register", json=body).status_code == 201
+    uid = user(db, "not.family").id
+    claims = select(m.ChildClaim).where(m.ChildClaim.user_id == uid)
+    assert db.scalar(claims) and not db.scalar(select(m.Guardian).where(m.Guardian.user_id == uid))
+    assert as_user("school_admin").post(f"/api/registrations/{uid}/reject", json={"role": "parent"}).status_code == 200
+    db.expire_all()
+    assert db.scalar(claims) is None
 
 
 def test_reset_link_works_once_and_ends_sessions(anon, as_user, db):

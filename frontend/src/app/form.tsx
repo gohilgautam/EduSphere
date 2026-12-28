@@ -22,6 +22,7 @@ export type FormField = Omit<Partial<Field>, "type"> & { name: string; label: st
   /** Other fields to empty when this one changes. */ clears?: string[];
   /** For a linked record: the school to search in, or null while none is chosen. */ school?: (values: Values) => string | null;
   /** For a linked record: where to search, instead of the list named in `ref`. */ source?: string;
+  /** For a linked record: the name to show for `default`. */ defaultLabel?: string;
 };
 type Values = Record<string, any>;
 
@@ -179,7 +180,7 @@ export function SmartForm({ fields, steps, initial, submit, onSubmit }: {
   const review = pages.length > 1;
   const names = review ? [...pages.map((p) => p.name), "Review"] : [];
   const [values, setValues] = useState<Values>(() => Object.fromEntries(all.map((f) => [f.name, initial ? initial[f.name] : f.default ?? (f.type === "bool" ? false : null)])));
-  const [labels, setLabels] = useState<Record<string, string>>(initial?._labels ?? {});
+  const [labels, setLabels] = useState<Record<string, string>>(() => initial?._labels ?? Object.fromEntries(all.flatMap((f) => f.defaultLabel ? [[f.name, f.defaultLabel]] : [])));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState(false);

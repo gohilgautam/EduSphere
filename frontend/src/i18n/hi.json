@@ -1523,5 +1523,16 @@
  "Ask for leave": "छुट्टी माँगें",
  "{0#} day": "{0} दिन",
  "{0#} days": "{0} दिन",
- "Question paper": "प्रश्नपत्र"
+ "Question paper": "प्रश्नपत्र",
+ "Your child": "आपका बच्चा",
+ "Choose the grade and enter the student ID. Both must match the school's records.": "ग्रेड चुनें और छात्र ID लिखें। दोनों स्कूल के रिकॉर्ड से मिलने चाहिए।",
+ "The number on your child's ID card": "आपके बच्चे के ID कार्ड पर लिखा नंबर",
+ "Enter student id.": "छात्र ID लिखें।",
+ "Previous step": "पिछला चरण",
+ "Your details": "आपका विवरण",
+ "Your child's details match. Now tell the school about you.": "आपके बच्चे का विवरण मिल गया। अब स्कूल को अपने बारे में बताएँ।",
+ "They gave this child's grade and student ID": "उन्होंने इस बच्चे का ग्रेड और छात्र ID दी है",
+ "That grade and student ID don't match. Check your child's ID card or ask the school office.": "यह ग्रेड और छात्र ID मेल नहीं खाते। बच्चे का ID कार्ड देखें या स्कूल ऑफिस से पूछें।",
+ "Too many wrong tries. Wait an hour, or ask the school office for help.": "बहुत गलत कोशिशें हुईं। एक घंटा रुकें या स्कूल ऑफिस से मदद लें।",
+ "Choose your child's grade and enter their student ID.": "अपने बच्चे का ग्रेड चुनें और छात्र ID लिखें।"
 }

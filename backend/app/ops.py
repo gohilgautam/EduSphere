@@ -11,7 +11,7 @@ import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, delete, func, or_, select
 
 from . import backup, models as m
 from .access import (ACTIONS, DEFAULTS, LETTER, MODULES, PERSONAL, PLATFORM_ONLY, PORTALS,
@@ -225,7 +225,10 @@ def set_password(user_id: int, body: SetPassword, ctx: Ctx = User):
 def registrations(ctx: Ctx = User):
     ctx.need("registration")
     rows = ctx.db.scalars(scoped(ctx, m.User).where(m.User.status == "pending").order_by(m.User.id)).all()
-    return with_labels(ctx.db, rows)
+    claims = dict(ctx.db.execute(select(m.ChildClaim.user_id, m.Student).join(
+        m.Student, m.Student.id == m.ChildClaim.student_id).where(m.ChildClaim.user_id.in_([u.id for u in rows]))).all())
+    return [row | {"child": {"id": c.id, "label": label(c)} if (c := claims.get(row["id"])) else None}
+            for row in with_labels(ctx.db, rows)]
 
 
 class Activation(BaseModel):
@@ -247,6 +250,7 @@ def activate(user_id: int, decision: Literal["approve", "reject"], body: Activat
         record_id = body.student_id if user.role in ("student", "parent") else body.staff_id
         if record_id:
             _link(ctx, user, record_id)
+    ctx.db.execute(delete(m.ChildClaim).where(m.ChildClaim.user_id == user.id))
     user.status = "active" if decision == "approve" else "rejected"
     ctx.log("activate" if decision == "approve" else "reject registration", "users", user.id, {"role": user.role})
     ctx.db.commit()

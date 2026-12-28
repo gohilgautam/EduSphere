@@ -25,7 +25,7 @@ def test_only_one_super_admin(as_user, db):
 def test_super_admin_sees_waiting_registrations(as_user, anon):
     boss = as_user("superadmin")
     body = {"school_code": "demo", "full_name": "Bell Person", "username": "bell.person", "password": "long-enough-pw",
-            "role": "parent"}
+            "role": "teacher"}
     before = sum(t["count"] for t in boss.get("/api/dashboard").json()["tasks"])
     assert anon.post("/api/auth/register", json=body).status_code == 201
     task = boss.get("/api/dashboard").json()["tasks"][0]
