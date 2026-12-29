@@ -4,8 +4,10 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import delete, select
 
-from app import auth, models as m
-from app.config import get_settings
+from app import models as m
+from app.core.config import get_settings
+from app.core.security import hash_password
+from app.features.auth import login as login_routes
 
 PW = "demo-password"
 
@@ -16,10 +18,10 @@ def mail(monkeypatch, db):
     cfg, sent = get_settings(), []
     monkeypatch.setattr(cfg, "resend_api_key", "x")
     monkeypatch.setattr(cfg, "email_from", "a@example.com")
-    monkeypatch.setattr(auth, "try_send", lambda channel, to, subject, body: sent.append((to, body)))
+    monkeypatch.setattr(login_routes, "try_send", lambda channel, to, subject, body: sent.append((to, body)))
     u = db.scalar(select(m.User).where(m.User.username == "demo.schooladmin"))
     before = u.email, u.email_verified_at, u.password_hash
-    u.email, u.password_hash = "admin@example.com", auth.hash_password(PW)
+    u.email, u.password_hash = "admin@example.com", hash_password(PW)
     db.commit()
     yield sent
     db.expire_all()
@@ -101,16 +103,16 @@ def test_expired_code_bad_token_and_changed_password(anon, mail, db):
     assert "expired" in verify(anon, token, code_in(mail)).text
     token = login(anon).json()["token"]
     db.expire_all()
-    db.scalar(select(m.User).where(m.User.username == "demo.schooladmin")).password_hash = auth.hash_password("changed-it")
+    db.scalar(select(m.User).where(m.User.username == "demo.schooladmin")).password_hash = hash_password("changed-it")
     db.commit()
     assert verify(anon, token, code_in(mail)).status_code == 401
 
 
 def test_failed_email_can_be_retried_at_once(anon, mail, monkeypatch):
-    works = auth.try_send
-    monkeypatch.setattr(auth, "try_send", lambda *a: "provider returned 403")
+    works = login_routes.try_send
+    monkeypatch.setattr(login_routes, "try_send", lambda *a: "provider returned 403")
     assert login(anon).status_code == 502 and anon.get("/api/meta").status_code == 401
-    monkeypatch.setattr(auth, "try_send", works)
+    monkeypatch.setattr(login_routes, "try_send", works)
     assert login(anon).json()["step"] == "code" and len(mail) == 1
 
 

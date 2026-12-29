@@ -67,10 +67,10 @@ def test_absence_alerts_once_and_only_for_today(as_user, world):
 
 
 def test_absence_email_goes_to_confirmed_addresses_only(as_user, world, db, monkeypatch):
-    from app import ops
-    from app.config import get_settings
+    from app.features.attendance import routes as attendance
+    from app.core.config import get_settings
     sent = []
-    monkeypatch.setattr(ops, "try_send", lambda *a: sent.append(a))
+    monkeypatch.setattr(attendance, "try_send", lambda *a: sent.append(a))
     cfg = get_settings()
     monkeypatch.setattr(cfg, "resend_api_key", "k")
     monkeypatch.setattr(cfg, "email_from", "school@example.com")
@@ -385,7 +385,7 @@ def test_certificate_request_and_id_card(as_user, world):
     assert done["certificate_id"] in [c["id"] for c in ok(s.get("/api/r/certificates"))["items"]]
     card = ok(s.get("/api/id-card"))
     assert card["name"] == "Aarav Sharma" and card["qr"].startswith("data:image/svg+xml")
-    from app.classroom import _seal
+    from app.features.certificates.routes import _seal
     code = f"{world['aarav']}-{_seal(world['aarav'])}"
     assert ok(admin.get(f"/api/id-card/{code}"))["status"] == "active"
     assert admin.get(f"/api/id-card/{world['kabir']}-{_seal(world['aarav'])}").status_code == 404

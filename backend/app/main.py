@@ -1,3 +1,4 @@
+"""The web application: security headers, error messages, the API and the built interface."""
 import logging
 from urllib.parse import urlparse
 
@@ -6,9 +7,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import DataError, IntegrityError
 
-from . import auth, classroom, crud, ops, pictures
-from .config import STATIC_DIR, get_settings
-from .db import engine
+from .core.config import STATIC_DIR, get_settings
+from .core.db import engine
+from .routes import ROUTERS
 
 log = logging.getLogger("campusly")
 app = FastAPI(title="Campusly", version="1.0.0", docs_url="/api/docs", openapi_url="/api/openapi.json",
@@ -57,8 +58,8 @@ async def bad_value(_: Request, e: DataError):
     return JSONResponse({"detail": "One of the values has the wrong format."}, 422)
 
 
-for r in (auth.router, pictures.router, ops.router, classroom.router, crud.router):
-    app.include_router(r, prefix="/api")
+for router in ROUTERS:
+    app.include_router(router, prefix="/api")
 
 
 @app.get("/api/health", tags=["app"])

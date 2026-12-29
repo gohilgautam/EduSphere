@@ -2,11 +2,11 @@ import pytest
 from sqlalchemy import select
 
 from app import models as m
-from app.resources import RESOURCES
+from app.records.registry import RESOURCES
 
 
 def test_modules_and_roles():
-    from app.access import DEFAULTS, MODULES
+    from app.core.modules import DEFAULTS, MODULES
     assert len(MODULES) == 56 and set(DEFAULTS) == set(m.ROLES) and len(m.ROLES) == 12
 
 

@@ -2,7 +2,9 @@ from datetime import timedelta
 
 from sqlalchemy import select
 
-from app import auth, models as m
+from app import models as m
+from app.core.security import hash_password
+from app.features.auth import registration
 
 PW = "demo-password"
 
@@ -71,8 +73,7 @@ def test_registration_waits_for_the_school(anon, as_user, first):
 
 
 def test_parent_must_know_the_grade_and_student_id(anon, db, monkeypatch):
-    from app import auth
-    monkeypatch.setattr(auth, "client_ip", lambda request: "203.0.113.9")
+    monkeypatch.setattr(registration, "client_ip", lambda request: "203.0.113.9")
     grades = {g["name"]: g["id"] for g in anon.get("/api/auth/school?code=demo").json()["grades"]}
     assert anon.get("/api/auth/school?code=nope").status_code == 422
     body = {"school_code": "demo", "class_id": grades["Grade 5"], "student_no": "S0004"}
@@ -85,7 +86,7 @@ def test_parent_must_know_the_grade_and_student_id(anon, db, monkeypatch):
     person = {"full_name": "Wrong Parent", "username": "wrong.parent", "password": "long-enough-pw", "role": "parent"}
     assert anon.post("/api/auth/register", json=body | person | {"student_no": "S9999"}).status_code == 422
     assert user(db, "wrong.parent") is None
-    for _ in range(auth.CHILD_TRIES - 4):
+    for _ in range(registration.CHILD_TRIES - 4):
         assert check(student_no="S9999").status_code == 422
     assert check().status_code == 429  # even the right answer waits
 
@@ -146,7 +147,7 @@ def test_admins_edit_their_own_profile(as_user, anon, db):
     assert put(email="me@example.com") == 400  # needs the current password
     assert put(email="me@example.com", current_password="wrong") == 400
     u = user(db, "schooladmin")
-    u.password_hash, u.failed_attempts = auth.hash_password(PW), 0
+    u.password_hash, u.failed_attempts = hash_password(PW), 0
     db.commit()
     assert put(email="Me@Example.com", current_password=PW) == 204
     assert put(email="me@example.com", username="demo.teacher", current_password=PW) == 409

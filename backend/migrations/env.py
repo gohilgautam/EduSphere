@@ -1,7 +1,7 @@
 from alembic import context
 from sqlalchemy import text
 
-from app.db import engine
+from app.core.db import engine
 from app.models import SCHEMA, Base
 
 

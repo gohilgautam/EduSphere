@@ -9,20 +9,21 @@ import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, C
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { useMarkRead, type Message } from "@/features/notifications/Inbox";
+import { REPORTS } from "@/features/reports/list";
+import { todoLink, useTodo } from "@/features/todo/todo";
 import { t } from "@/i18n";
 import { groupOf, ICONS, NAV, ROLES } from "@/lib/catalog";
 import { showTime, title, useCan, useDemo, useListInfo, useMeta, useRows, useYear } from "@/lib/core";
 import { cn } from "@/lib/utils";
-import { todoLink, useTodo } from "@/pages/classroom";
-import { useMarkRead, type Message } from "@/pages/panels";
-import { Choice } from "./form";
-import { Act, Avatar, Load, Loading, None } from "./kit";
-import { REPORTS } from "./reports";
 import { LanguageButton } from "./LanguageButton";
 import { ThemeButton } from "./ThemeButton";
+import { Choice } from "./form";
+import { Act, Avatar, Load, Loading, None } from "./kit";
 
 /** Modules whose page is the dashboard itself. */
 export const HOME = new Set(["dashboard", "parent_portal", "student_portal", "teacher_portal"]);
+
 type Item = { to: string; name: string; icon: LucideIcon; about?: string };
 type Group = { name: string; icon: LucideIcon; items: Item[] };
 
@@ -90,6 +91,7 @@ function Drop({ icon: Icon, label, count, children }: { icon: LucideIcon; label:
   return <Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild><Button variant="ghost" size="icon" className="relative" title={label} aria-label={count ? `${label}, ${count} new` : label}><Icon />{count > 0 && <b className="absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-red-700 px-1 text-[10px] text-white">{count > 99 ? "99+" : count}</b>}</Button></PopoverTrigger>
     <PopoverContent align="end" className="w-[min(23rem,92vw)] p-0">{children(() => setOpen(false))}</PopoverContent></Popover>;
 }
+
 const DropHead = ({ children, side }: { children: ReactNode; side?: ReactNode }) => <div className="flex min-h-12 items-center justify-between border-b px-4 py-2"><h2 className="font-semibold">{children}</h2>{side}</div>;
 
 /** Work waiting for this person, and the latest school announcements. */
@@ -103,6 +105,7 @@ function Notifications() {
     {news.items.map((a) => <li key={a.id} className="flex gap-3 px-4 py-3 text-sm"><Megaphone className="mt-0.5 size-4 shrink-0 text-good" aria-hidden /><span><b className="font-medium" translate="no">{a.title}</b><span translate="no" className="line-clamp-2 text-muted-foreground">{a.body}</span></span></li>)}
     {!tasks.length && !news.items.length && <li className="px-4"><None>Nothing new.</None></li>}</ul></>}</Drop>;
 }
+
 function Messages() {
   const { unread, unread_chats = 0 } = useMeta();
   const can = useCan(), mark = useMarkRead();

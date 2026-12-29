@@ -16,7 +16,7 @@ os.environ |= {"DATABASE_URL": ADMIN_URL.rsplit("/", 1)[0] + "/" + NAME, "JWT_SE
                "RAZORPAY_KEY_ID": "rzp_id", "RENDER_EXTERNAL_URL": "", "PUBLIC_URL": "", "BACKUP_KEY": "",
                "RESEND_API_KEY": "", "TWILIO_ACCOUNT_SID": ""}
 
-from app.config import Settings  # noqa: E402
+from app.core.config import Settings  # noqa: E402
 
 Settings.model_config["env_file"] = None  # blank values above would fall back to .env, and send real messages
 
@@ -28,7 +28,7 @@ def database():
     from sqlalchemy import text
 
     from app import cli
-    from app.db import engine
+    from app.core.db import engine
     from app.models import SCHEMA, Base
     with engine.begin() as conn:
         conn.execute(text(f'CREATE SCHEMA "{SCHEMA}"'))
@@ -43,7 +43,7 @@ def database():
 
 @pytest.fixture
 def db():
-    from app.db import SessionLocal
+    from app.core.db import SessionLocal
     with SessionLocal() as session:
         yield session
 
@@ -55,9 +55,9 @@ def as_user():
     from sqlalchemy import select
 
     from app import models as m
-    from app.db import SessionLocal
+    from app.core.db import SessionLocal
     from app.main import app
-    from app.security import COOKIE, make_token
+    from app.core.security import COOKIE, make_token
     cache = {}
 
     def make(who):

@@ -83,7 +83,7 @@ Super administrators, school administrators and principals add people under **Us
 and the form then asks for what that role needs: a student's section, a parent's child, or a staff member's employee
 number and position. The account and the record are made together. A principal can't add principals or administrators.
 
-Each role has default permissions in `backend/app/access.py`. Everyone signs in with a username and password.
+Each role has default permissions in `backend/app/core/modules.py`. Everyone signs in with a username and password.
 Administrators also enter an emailed code once [email is set up](#optional-services).
 
 ## How it is built
@@ -93,20 +93,24 @@ production, one web service serves both.
 
 | Folder | What is in it |
 | --- | --- |
-| `backend/app/models.py` | Tables. All of them live in the `campusly` Postgres schema. |
-| `backend/app/access.py` | The 56 modules, default permissions, and which records each role can reach |
-| `backend/app/resources.py` | Which tables each module shows, and the rules checked before saving |
-| `backend/app/crud.py` | List, create, edit, delete, approve, import and export for every table |
-| `backend/app/ops.py` | Workflows such as marks, payroll, billing and attendance |
-| `backend/app/classroom.py` | Messages, meetings, consent, quizzes, planner, cover lessons and the other tools for families and teachers |
-| `backend/app/auth.py` | Sign-in, registration, recovery and sessions |
-| `frontend/src` | The EduSphere interface: React, Tailwind CSS, shadcn/ui, Three.js and Recharts. Forms and tables are generated from `/api/meta`; `pages/Dashboards.tsx` has one dashboard per role. |
+| `backend/app/features` | One folder per feature, such as `library`, `fees` or `quizzes` |
+| `backend/app/core` | What every feature uses: settings, database, security, the 56 modules with their default permissions (`modules.py`), and which records each role can reach (`scope.py`) |
+| `backend/app/records` | List, create, edit, delete, approve, import and export for every table |
+| `backend/app/models.py`, `routes.py` | Every table and every group of requests, collected from the features |
+| `frontend/src/features` | The screens, one folder per feature. `dashboard` has one file per role, and `panels.tsx` says which screens each module adds |
+| `frontend/src/app`, `components/ui`, `lib` | Shared building blocks: page frame, forms, tables, charts and helpers. Forms and tables are generated from `/api/meta` |
 | `frontend/src/demo` | The browser-only school shown at `/demo` |
 | `frontend/src/i18n` | Hindi and Gujarati translations |
 | `backend/migrations` | Database migrations (Alembic) |
 | `backend/tests` | API tests |
 
-To add a field, edit `models.py` and create a migration. The form, table, import and export pick it up.
+A backend feature folder has up to three kinds of file. `models.py` holds its tables, `resources.py` the lists it shows
+and the rules checked before saving, and the rest (usually `routes.py`) its own requests.
+
+To add a field, edit the feature's `models.py` and create a migration. The form, table, import and export pick it up.
+
+To add a feature, make its folder, then list its tables in `backend/app/models.py`, its lists in
+`backend/app/records/registry.py` and its requests in `backend/app/routes.py`.
 
 ## Run it on your computer
 

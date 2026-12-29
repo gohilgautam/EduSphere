@@ -5,7 +5,8 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import select
 
-from app import backup, models as m
+from app import models as m
+from app.features.backup import service as backup
 
 
 def ok(r, code=200):
@@ -89,9 +90,9 @@ def test_fees(as_user, first):
 
 
 def test_online_payment_needs_a_valid_signature(as_user, db, monkeypatch):
-    from app import ops
+    from app.features.payments import routes as payments
     parent = as_user("parent")
-    monkeypatch.setattr(ops, "_razorpay", lambda method, path, **k: {"id": "order_1", "amount": 1, "currency": "INR"}
+    monkeypatch.setattr(payments, "_razorpay", lambda method, path, **k: {"id": "order_1", "amount": 1, "currency": "INR"}
                         if method == "POST" else {"items": []})
     inv = next(i for i in ok(parent.get("/api/r/invoices"))["items"] if i["paid"] == 0)
     pid = ok(parent.post(f"/api/invoices/{inv['id']}/checkout"))["payment_id"]
