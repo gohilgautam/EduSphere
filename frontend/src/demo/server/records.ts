@@ -49,6 +49,8 @@ export const dress = (key: string) => (r: Row): Row => {
   return { ...r, _labels, ...(_photo ? { _photo } : {}) };
 };
 
+/** A date with a time. Looking only for a "T" would also match "Tuesday". */
+const STAMP = /^\d{4}-\d\d-\d\dT/;
 const RESERVED = new Set(["q", "sort", "page", "size"]);
 
 export function list(role: string, key: string, p: URLSearchParams) {
@@ -57,8 +59,8 @@ export function list(role: string, key: string, p: URLSearchParams) {
   for (const [name, value] of p) {
     if (RESERVED.has(name) || !value) continue;
     const [f, op] = name.split("__"), date = fields[key].find((x) => x.name === f)?.type === "date" || value.length === 10;
-    const read = (r: Row) => { const v = r[f]; return typeof v === "string" && v.includes("T") && date ? iso(new Date(v)) : v; };
-    const want = !date && value.includes("T") ? new Date(value).toISOString() : value;
+    const read = (r: Row) => { const v = r[f]; return typeof v === "string" && STAMP.test(v) && date ? iso(new Date(v)) : v; };
+    const want = !date && STAMP.test(value) ? new Date(value).toISOString() : value;
     found = found.filter((r) => { const v = read(r); return op === "from" ? v && v >= want : op === "to" ? v && v <= want : String(v) === value; });
   }
   const q = p.get("q")?.trim().toLowerCase();
