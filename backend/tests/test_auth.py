@@ -4,7 +4,8 @@ from sqlalchemy import select
 
 from app import models as m
 from app.core.security import hash_password
-from app.features.auth import registration
+from app.core.config import get_settings
+from app.features.auth import recovery, registration
 
 PW = "demo-password"
 
@@ -48,6 +49,30 @@ def test_everyone_signs_in_with_only_a_password(anon):
     for who in ("schooladmin", "principal", "accountant", "teacher", "parent"):
         assert login(anon, f"demo.{who}").json() == {"step": "done"}
         assert anon.get("/api/meta").status_code == 200
+
+
+def test_sign_in_with_an_email_address(anon, db):
+    person, other = user(db, "demo.teacher"), user(db, "demo.accountant")
+    old = person.email, other.email, other.status
+    try:
+        person.email, other.email = "Shared@Example.com", None
+        db.commit()
+        assert login(anon, " shared@example.COM ").json() == {"step": "done"}
+        assert anon.get("/api/meta").json()["user"]["role"] == "teacher"
+        wrong = login(anon, "shared@example.com", "wrong")
+        assert wrong.status_code == 401 and user(db, "demo.teacher").failed_attempts == 1
+        # Someone waiting for approval can't block the address by registering with it.
+        other.email, other.status = "shared@example.com", "pending"
+        db.commit()
+        assert login(anon, "shared@example.com").json() == {"step": "done"}
+        # Two active accounts share it, so only their usernames work.
+        other.status = "active"
+        db.commit()
+        assert login(anon, "shared@example.com").text == wrong.text
+        assert login(anon, "demo.teacher").json() == {"step": "done"}
+    finally:
+        person.email, other.email, other.status = old
+        db.commit()
 
 
 def test_registration_waits_for_the_school(anon, as_user, first):
@@ -114,6 +139,44 @@ def test_reset_link_works_once_and_ends_sessions(anon, as_user, db):
     assert anon.post("/api/auth/reset", json=body).status_code == 400
     assert anon.get("/api/meta").status_code == 401
     assert login(anon, "demo.student", "a-brand-new-password").json()["step"] == "done"
+
+
+def test_forgotten_password_emails_a_link(anon, db, monkeypatch):
+    def forgot(email):
+        return anon.post("/api/auth/forgot", json={"email": email})
+    sent = []
+    monkeypatch.setattr(recovery, "try_send", lambda channel, to, subject, body: sent.append((to, body)))
+    u = user(db, "demo.accountant")
+    old = u.email, u.password_hash
+    try:
+        u.email = "Money@Example.com"
+        db.commit()
+        off = forgot("money@example.com").json()
+        assert not sent and off["message"] == "" and "higher authority" in off["warning"]  # email isn't set up
+        monkeypatch.setattr(get_settings(), "resend_api_key", "key")
+        monkeypatch.setattr(get_settings(), "email_from", "school@example.com")
+        assert "emailed you a link" in forgot(" money@example.COM ").json()["message"]
+        unknown = forgot("nobody@example.com").json()
+        assert unknown["message"] == "" and "isn't registered" in unknown["warning"]
+        assert [to for to, _ in sent] == ["Money@Example.com"]
+        token = sent[0][1].split("/reset#")[1].split()[0]
+        assert anon.post("/api/auth/reset", json={"token": token, "password": "a-brand-new-password"}).status_code == 200
+        assert login(anon, "money@example.com", "a-brand-new-password").json() == {"step": "done"}
+        u = user(db, "demo.accountant")
+        u.status = "disabled"
+        db.commit()
+        assert "isn't registered" in forgot("money@example.com").json()["warning"] and len(sent) == 1
+        u.status = "active"
+        db.commit()
+        monkeypatch.setattr(recovery, "try_send", lambda *a: "provider returned 403")
+        assert "couldn't send" in forgot("money@example.com").json()["warning"]
+        for _ in range(recovery.UNKNOWN_TRIES - 2):
+            assert forgot("nobody@example.com").status_code == 200
+        assert forgot("nobody@example.com").status_code == 429
+    finally:
+        u = user(db, "demo.accountant")
+        u.email, u.password_hash, u.status = *old, "active"
+        db.commit()
 
 
 def test_expired_reset_link(anon, as_user, db):

@@ -67,7 +67,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   return (
     <Frame heading="Sign in" about="Use the account your school gave you." error={error} foot={<><Link to="/forgot">Forgot password?</Link><Link to="/register">Register</Link></>}>
       <form className="grid gap-4" onSubmit={signIn}>
-        <div className="grid gap-1.5"><Label htmlFor="username">Username</Label><Input id="username" name="username" className="h-11" autoComplete="username" required autoFocus /></div>
+        <div className="grid gap-1.5"><Label htmlFor="username">Username or email</Label><Input id="username" name="username" className="h-11" autoComplete="username" autoCapitalize="none" aria-describedby="username-help" required autoFocus /><p id="username-help" className="text-sm text-muted-foreground">If your family shares one email, use your username.</p></div>
         <div className="grid gap-1.5"><Label htmlFor="password">Password</Label><PasswordInput id="password" name="password" className="h-11" autoComplete="current-password" required /></div>
         <Button size="lg" className="bg-primary mt-1 h-11" disabled={busy}>{busy && <Loader2 className="animate-spin" />}{busy ? "Signing in" : "Sign in"}</Button>
       </form></Frame>

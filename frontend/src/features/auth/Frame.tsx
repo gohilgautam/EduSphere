@@ -1,6 +1,6 @@
 /** The page around every sign-in form. */
 import { motion } from "framer-motion";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, TriangleAlert } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { LanguageButton } from "@/app/LanguageButton";
@@ -29,9 +29,16 @@ export function Frame({ heading, about, error, children, foot }: { heading: stri
 
 export const Back = () => <Link to="/login" className="inline-flex items-center gap-1"><ArrowLeft className="size-4" />Back to sign in</Link>;
 
-export function OneForm({ heading, about, fields, steps, submit, send }: { heading: string; about?: string; fields?: FormField[]; steps?: Step[]; submit: string; send: (v: any) => Promise<{ message: string }> }) {
+/** What the server says when a form is sent. A warning shows in red, in place of the message. */
+type Reply = { message: string; warning?: string };
+const box = "rounded-lg px-4 py-3";
+
+export function OneForm({ heading, about, fields, steps, submit, send }: { heading: string; about?: string; fields?: FormField[]; steps?: Step[]; submit: string; send: (v: any) => Promise<Reply> }) {
   const [error, setError] = useState("");
-  const [done, setDone] = useState("");
+  const [done, setDone] = useState<Reply | null>(null);
   return <Frame heading={heading} about={done ? undefined : about} error={error} foot={<Back />}>
-    {done ? <p className="rounded-lg bg-emerald-600/12 px-4 py-3 text-good">{done}</p> : <SmartForm fields={fields} steps={steps} submit={submit} onSubmit={async (v) => { setError(""); try { setDone((await send(v)).message); } catch (e) { setError((e as Error).message); } }} />}</Frame>;
+    {done ? <div className="grid gap-3">
+      {!done.warning && <p role="status" className={`${box} bg-emerald-600/12 text-good`}>{done.message}</p>}
+      {done.warning && <p role="alert" className={`${box} flex items-start gap-3 border border-red-600/25 bg-red-600/8 font-medium text-bad`}><TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0" /><span>{done.warning}</span></p>}
+    </div> : <SmartForm fields={fields} steps={steps} submit={submit} onSubmit={async (v) => { setError(""); try { setDone(await send(v)); } catch (e) { setError((e as Error).message); } }} />}</Frame>;
 }

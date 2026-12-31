@@ -1,10 +1,10 @@
-"""Sign-in with a username and password, and administrators' emailed code."""
+"""Sign-in with a username or email and password, and administrators' emailed code."""
 import secrets
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ... import models as m
@@ -19,18 +19,33 @@ from .sessions import _school, start_session
 router = APIRouter(prefix="/auth", tags=["sign-in"])
 
 
-WRONG = "Wrong username or password, or the account is temporarily locked."
+WRONG = "Wrong username, email or password, or the account is temporarily locked."
 
 
 class Login(BaseModel):
-    username: str = Field(max_length=200)
+    username: str = Field(max_length=200)  # or the account's email address
     password: str = Field(max_length=200)
+
+
+def _find_user(db, login) -> m.User | None:
+    """The account with this username, or else the only one with this email address.
+
+    Families can share an address, so one that fits several accounts finds none: they use their usernames.
+    Active accounts come first, so registering with someone else's address can't stop them signing in.
+    """
+    U, who = m.User, login.strip().lower()
+    user = db.scalar(select(U).where(U.username == who).with_for_update())
+    if user or "@" not in who:
+        return user
+    found = db.execute(select(U.id, U.status).where(func.lower(U.email) == who)).all()
+    ids = [i for i, status in found if status == "active"] or [i for i, _ in found]
+    return db.scalar(select(U).where(U.id == ids[0]).with_for_update()) if len(ids) == 1 else None
 
 
 @router.post("/login")
 def login(body: Login, request: Request, response: Response, db: Session = Depends(get_db)):
     ip = client_ip(request)
-    user = db.scalar(select(m.User).where(m.User.username == body.username.strip().lower()).with_for_update())
+    user = _find_user(db, body.username)
     ok = check_password(user.password_hash if user else None, body.password)
     if user is None:
         audit(db, None, "sign-in failed", ip, changes={"username": body.username[:60]})

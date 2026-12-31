@@ -83,7 +83,8 @@ Super administrators, school administrators and principals add people under **Us
 and the form then asks for what that role needs: a student's section, a parent's child, or a staff member's employee
 number and position. The account and the record are made together. A principal can't add principals or administrators.
 
-Each role has default permissions in `backend/app/core/modules.py`. Everyone signs in with a username and password.
+Each role has default permissions in `backend/app/core/modules.py`. Everyone signs in with a username or email and a password.
+An email address shared by several active accounts can't be used to sign in, so those people use their usernames.
 Administrators also enter an emailed code once [email is set up](#optional-services).
 
 ## How it is built
@@ -177,15 +178,16 @@ If you use a custom domain, set `PUBLIC_URL` to it (for example `https://school.
 
 | Feature | Settings |
 | --- | --- |
-| Email: reset links, checks, alerts | `RESEND_API_KEY`, `EMAIL_FROM` |
+| Email: reset links, sign-in codes, checks, alerts | `RESEND_API_KEY`, `EMAIL_FROM` |
 | SMS and WhatsApp | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_SMS_FROM`, `TWILIO_WHATSAPP_FROM` |
 | Online fee payments | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` |
 
 When a child is marked absent today, parents always get a message inside EduSphere. Once email is set up, those with a
 confirmed email address also get an email.
 
-Until email is set up, an administrator creates
-password links under **Users and roles**.
+**Forgot password?** emails a link to accounts that have the address. Other addresses get a warning that they aren't registered,
+and 10 of those in an hour from one place pause it. People without an email, or everyone until email is set up, are told to contact their higher authority: an administrator sets a new password or creates a password link under **Users and roles**. A super administrator who is locked out uses
+`python -m app.cli recover USERNAME`.
 
 Once email is set up, super and school administrators who have an email address also enter a 6-digit code from
 their inbox when they sign in. If email stops working and they can't get in, set `ADMIN_LOGIN_CODES=false` and
