@@ -142,11 +142,11 @@ def verify_login_code(body: LoginCode, request: Request, response: Response, db:
         if left <= 0:
             row.used_at = m.now()
             user.failed_attempts = max(user.failed_attempts, CODE_TRIES)
-            user.locked_until = m.now() + timedelta(minutes=15)
+            user.locked_until = m.now() + timedelta(minutes=60)
         audit(db, user, "sign-in code failed", client_ip(request))
         db.commit()
         if left <= 0:
-            raise HTTPException(429, "Wrong code 3 times. Wait 15 minutes, then sign in again.")
+            raise HTTPException(429, "Wrong code 3 times. Wait 60 minutes, then sign in again.")
         raise HTTPException(400, f"That code is wrong. You have {left} {'try' if left == 1 else 'tries'} left.")
     row.used_at = m.now()
     user.email_verified_at = user.email_verified_at or m.now()
