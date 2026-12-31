@@ -27,11 +27,14 @@ const Demo = lazy(() => import("@/features/demo/Demo"));
 const Profile = lazy(() => import("@/features/profile/Profile"));
 const Splash = () => <div className="bg-background grid min-h-dvh place-items-center" role="status" aria-label="Loading"><img src="/icon.svg" alt="" className="size-16 animate-pulse" /></div>;
 
+/** Backups are made on the server with `python -m app.cli backup`, so the app has no page for them. */
+const withoutBackup = (meta: Meta): Meta => ({ ...meta, modules: meta.modules.filter((m) => m.key !== "backup") });
+
 export default function App() {
   const client = useQueryClient();
   const go = useNavigate();
   const { pathname } = useLocation();
-  const { data: meta, error, refetch } = useQuery({ queryKey: ["meta"], queryFn: () => api.get<Meta>("/meta") });
+  const { data: meta, error, refetch } = useQuery({ queryKey: ["meta"], queryFn: () => api.get<Meta>("/meta"), select: withoutBackup });
   useEffect(() => {
     const out = () => { if (client.getQueryData(["meta"])) client.resetQueries(); };
     window.addEventListener("signed-out", out);

@@ -4,7 +4,6 @@ import { Panel } from "@/app/kit";
 import { Statement } from "@/features/accounting/Statement";
 import { Activities } from "@/features/activities/Activities";
 import { rollCall } from "@/features/attendance/RollCall";
-import { Backups } from "@/features/backup/Backups";
 import { Badges } from "@/features/behavior/Badges";
 import { DigitalId } from "@/features/certificates/DigitalId";
 import { SignForms } from "@/features/consent/SignForms";
@@ -62,5 +61,4 @@ export const PANELS: Record<string, PanelInfo[]> = {
   notifications: [{ name: "Inbox", view: InboxPage, first: true }, { name: "Send", view: SendMessage, needs: "create" }],
   rbac: [{ name: "Permissions", view: Permissions }],
   login_protection: [{ name: "Failed sign-ins", view: LockedAccounts }],
-  backup: [{ name: "Backups", view: Backups }],
 };

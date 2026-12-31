@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { ArrowRight, Check, DatabaseBackup, History, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, History, ShieldCheck } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { Link } from "react-router-dom";
 import { LanguageButton } from "@/app/LanguageButton";
@@ -61,7 +61,7 @@ export default function Landing() {
 
         <section className="relative overflow-hidden bg-[#0c1b36] text-white"><img src={campus} alt="" loading="lazy" className="absolute inset-0 size-full object-cover opacity-25" /><div className="relative mx-auto grid max-w-6xl gap-10 px-5 py-20 lg:grid-cols-2">
           <div><h2 className="text-3xl font-semibold">Built to look after school records</h2><p className="mt-3 max-w-md text-slate-200">People see only what their role needs. Parents see their own children, and teachers see their own classes.</p><Button asChild size="lg" className="mt-7 h-11 bg-white px-6 text-[#0c1b36] hover:bg-slate-100"><Link to="/login">Sign in to your school<ArrowRight /></Link></Button></div>
-          <ul className="grid gap-5">{([[ShieldCheck, "Ten permissions for every module", "Set them role by role, from viewing to approving."], [History, "A record of every change", "See who changed what, and when."], [DatabaseBackup, "Encrypted backups", "Test a backup before you need it."]] as const).map(([Icon, name, text]) => <li key={name} className="flex gap-4"><Icon className="mt-0.5 size-6 shrink-0 text-emerald-300" aria-hidden /><span><b className="block font-semibold">{name}</b><span className="text-slate-200">{text}</span></span></li>)}</ul></div></section>
+          <ul className="grid gap-5">{([[ShieldCheck, "Ten permissions for every module", "Set them role by role, from viewing to approving."], [History, "A record of every change", "See who changed what, and when."]] as const).map(([Icon, name, text]) => <li key={name} className="flex gap-4"><Icon className="mt-0.5 size-6 shrink-0 text-emerald-300" aria-hidden /><span><b className="block font-semibold">{name}</b><span className="text-slate-200">{text}</span></span></li>)}</ul></div></section>
       </main>
       <footer className="border-t bg-card"><div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-muted-foreground"><Logo className="text-base text-foreground" /><nav className="flex flex-wrap gap-5 [&_a]:hover:underline"><Link to="/demo">Demo</Link><Link to="/login">Sign in</Link><Link to="/register">Register</Link><Link to="/forgot">Forgot password</Link></nav></div></footer>
     </div>

@@ -1,5 +1,5 @@
 /** The super administrator's dashboard. */
-import { Building2, School, ShieldCheck, UserPlus } from "lucide-react";
+import { Building2, School, UserPlus } from "lucide-react";
 import { Bars, Trend } from "@/app/charts";
 import { Grid, Load, Status } from "@/app/kit";
 import { locale } from "@/i18n";
@@ -17,7 +17,7 @@ export function SuperAdmin() {
   const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
   const roles = ROLES.map((r, i): [string, number] => [r[1], users.counts[i] ?? 0]).filter((r) => r[1]).sort((a, b) => b[1] - a[1]);
   return <Page><Welcome photo about={school ? `You're viewing ${school.name}. Choose All schools above to see the whole platform.` : "Schools, administrators and platform security."} quick={[
-    { to: "/m/school_profile?new=1", label: "Add school", icon: School, module: "school_profile", action: "create" }, { to: "/m/users?new=1", label: "Add account", icon: UserPlus, module: "users", action: "create" }, { to: "/m/backup", label: "Back up", icon: ShieldCheck, module: "backup" }]} />
+    { to: "/m/school_profile?new=1", label: "Add school", icon: School, module: "school_profile", action: "create" }, { to: "/m/users?new=1", label: "Add account", icon: UserPlus, module: "users", action: "create" }]} />
     <Load<Overview> path="/dashboard" rows={2}>{(d) => <OverviewStats d={d} />}</Load>
     <Grid><Trend heading="Sign-ins" about="Last 7 days" x="day" dataKey="count" name="Sign-ins" loading={logs.loading} data={days.map((d) => ({ day: d.toLocaleDateString(locale(), { weekday: "short" }), count: logs.items.filter((l) => dayKey(new Date(l.created_at)) === dayKey(d)).length }))} />
       <Bars heading="Accounts by role" x="role" loading={users.loading} data={roles.map(([role, count]) => ({ role, count }))} series={[{ key: "count", name: "Accounts", color: "var(--chart-1)" }]} />

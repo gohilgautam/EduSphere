@@ -1,6 +1,6 @@
 import {
   Activity, Armchair, Award, CalendarClock, CalendarPlus, CircleHelp, FileSignature, HeartPulse, ListChecks, MessageSquareWarning, MessagesSquare, NotebookPen, PartyPopper, Target, ArrowLeftRight, BadgeCheck, Banknote, BarChart3, BedDouble, Bell, BookOpen, BookOpenCheck, Boxes, Building2, Bus, CalendarCheck,
-  CalendarDays, CalendarRange, ClipboardList, Clock, Contact, CreditCard, DatabaseBackup, FileSpreadsheet, FileText, GraduationCap, IdCard,
+  CalendarDays, CalendarRange, ClipboardList, Clock, Contact, CreditCard, FileSpreadsheet, FileText, GraduationCap, IdCard,
   KeyRound, Landmark, LayoutDashboard, LibraryBig, LockKeyhole, LogIn, Megaphone, MonitorPlay, MonitorSmartphone, Presentation, Receipt, School,
   Settings, ShieldCheck, UserCheck, UserPlus, Users, UsersRound, Wallet, type LucideIcon,
 } from "lucide-react";
@@ -14,7 +14,7 @@ export const ICONS: Record<string, LucideIcon> = {
   parent_portal: UsersRound, student_portal: BookOpenCheck, teacher_portal: Presentation, notifications: Bell, events: CalendarDays,
   login: LogIn, registration: BadgeCheck, rbac: ShieldCheck, password_recovery: KeyRound, verification: BadgeCheck, sessions: MonitorSmartphone,
   student_leave: CalendarPlus, health: HeartPulse, behavior: Award, lesson_plans: NotebookPen, quizzes: ListChecks, doubts: CircleHelp, planner: Target,
-  activities: PartyPopper, messages: MessagesSquare, meetings: CalendarClock, consent: FileSignature, helpdesk: MessageSquareWarning, logs: Activity, login_protection: LockKeyhole, backup: DatabaseBackup,
+  activities: PartyPopper, messages: MessagesSquare, meetings: CalendarClock, consent: FileSignature, helpdesk: MessageSquareWarning, logs: Activity, login_protection: LockKeyhole,
 };
 
 /** The sidebar. Every module belongs to one group; anything missing here would fall under Settings. */
@@ -24,7 +24,7 @@ export const NAV: { name: string; icon: LucideIcon; keys: string[] }[] = [
   { name: "Examinations", icon: FileText, keys: ["examinations", "quizzes", "results"] }, { name: "Finance", icon: Wallet, keys: ["fees", "payments", "ledger", "accounting"] },
   { name: "Library", icon: LibraryBig, keys: ["library"] }, { name: "Transport", icon: Bus, keys: ["transport"] }, { name: "Campus services", icon: Building2, keys: ["activities", "hostel", "inventory", "visitors"] },
   { name: "Communication", icon: Megaphone, keys: ["messages", "notifications", "events", "meetings", "consent", "helpdesk"] }, { name: "Reports", icon: BarChart3, keys: [] },
-  { name: "Settings", icon: Settings, keys: ["school_profile", "users", "academic_years", "branches", "registration", "rbac", "login_protection", "logs", "backup"] },
+  { name: "Settings", icon: Settings, keys: ["school_profile", "users", "academic_years", "branches", "registration", "rbac", "login_protection", "logs"] },
 ];
 export const groupOf = (key: string) => NAV.find((g) => g.keys.includes(key)) ?? NAV.at(-1)!;
 
@@ -37,7 +37,7 @@ export const AREAS: { name: string; about: string; modules: [string, string][] }
   { name: "Finance", about: "Bill classes, take payments and prepare statements.", modules: [["fees", "Fees"], ["payments", "Online payments"], ["ledger", "Income and expenses"], ["accounting", "Accounting and reports"]] },
   { name: "Operations", about: "Run the library, buses, hostel, stores and front desk.", modules: [["library", "Library"], ["transport", "Transport and GPS tracking"], ["hostel", "Hostel"], ["inventory", "Inventory and assets"], ["visitors", "Visitor management"], ["activities", "Clubs and activities"]] },
   { name: "Communication", about: "Give each person their own portal and keep them informed.", modules: [["parent_portal", "Parent portal"], ["student_portal", "Student portal"], ["teacher_portal", "Teacher portal"], ["notifications", "Notifications"], ["events", "Events and announcements"], ["messages", "Messages"], ["meetings", "Parent-teacher meetings"], ["consent", "Consent forms"], ["helpdesk", "Complaints and suggestions"]] },
-  { name: "Security", about: "Control access and see who changed what.", modules: [["login", "Login and logout"], ["registration", "Registration and activation"], ["rbac", "Role-based access control"], ["password_recovery", "Password recovery"], ["verification", "Email and mobile verification"], ["sessions", "Sessions and devices"], ["logs", "Login and activity logs"], ["login_protection", "Failed login protection"], ["backup", "Backup and recovery"]] },
+  { name: "Security", about: "Control access and see who changed what.", modules: [["login", "Login and logout"], ["registration", "Registration and activation"], ["rbac", "Role-based access control"], ["password_recovery", "Password recovery"], ["verification", "Email and mobile verification"], ["sessions", "Sessions and devices"], ["logs", "Login and activity logs"], ["login_protection", "Failed login protection"]] },
 ];
 
 export const ROLES: [string, string, string][] = [
